@@ -1,14 +1,14 @@
 # Ticket V11-001 | v1.1 Improved Onboarding
 
-Status: In Refinement (local file ticket for this session)
-Feature branch: version-1-1
+Status: Done (completed and merged)
+Feature branch: version-1-1 (merged to main)
 Authoritative tracker replacement (session only): tickets folder file
 
 Linked planning artefacts:
 - Summary design: docs/designs/V11-001-improved-onboarding-design.md
 - High-level plan: docs/plans/V11-001-improved-onboarding-plan.md
 - Plan review mode: human_review_required
-- Implementation code edits: blocked pending human plan review and readiness approval evidence
+- Implementation code edits: completed after in-session human approval
 
 Summary:
 Deliver v1.1 onboarding improvements in the existing maintainer repository by adding safe project initialization, readiness checking, instruction consistency validation, and expanded automated tests.
@@ -32,12 +32,12 @@ Out of scope:
 - Automated policy bypasses, self-approval, self-merge, or autonomous production enablement
 
 Acceptance criteria:
-1. A project can be initialized from template files with validation, safe path handling, dry-run preview, and no unsafe overwrite behavior.
-2. Readiness checker distinguishes local verification from external manual controls using explicit PASS/FAIL/MANUAL_VERIFICATION states.
-3. Instruction validator detects contradictory permissions, missing gates/preconditions, missing required references/placeholders, and missing review/metrics links in review templates.
-4. Tests cover positive and negative paths for all v1.1 deliverables, including metrics edge cases and deterministic packaging checks.
-5. Validation and release workflows run v1.1 checks and do not publish on failures.
-6. Existing governance controls remain preserved: human ticket readiness, active branch, plan/design gates, controlled plan deviations, human review/merge, and metrics integrity.
+1. [x] A project can be initialized from template files with validation, safe path handling, dry-run preview, and no unsafe overwrite behavior.
+2. [x] Readiness checker distinguishes local verification from external manual controls using explicit PASS/FAIL/MANUAL_VERIFICATION states.
+3. [x] Instruction validator detects contradictory permissions, missing gates/preconditions, missing required references/placeholders, and missing review/metrics links in review templates.
+4. [x] Tests cover positive and negative paths for all v1.1 deliverables, including metrics edge cases and deterministic packaging checks.
+5. [x] Validation and release workflows run v1.1 checks and do not publish on failures.
+6. [x] Existing governance controls remain preserved: human ticket readiness, active branch, plan/design gates, controlled plan deviations, human review/merge, and metrics integrity.
 
 Non-functional constraints / security:
 - No credential generation, storage, or connector mutation
@@ -73,9 +73,32 @@ Proposed human effort estimate and assumptions:
 - Estimate: 8-14 human-equivalent hours
 - Assumptions: no major architectural rework, no external integration blockers, fixture-based tests can be introduced without CI runtime constraints
 
-Human Product/BA readiness approver: Pending
-Ready for Delivery approval evidence: Pending
+Human Product/BA readiness approver: Human repository owner (in-session approval)
+Ready for Delivery approval evidence: In-session explicit approvals recorded in chat, including plan approval and implementation approval
 
 Agent role and creation timestamp:
 - Role: GitHub Copilot (implementation agent)
 - Timestamp UTC: 2026-12-09
+
+Final completion comment:
+- Human approved plan and implementation progression in-session.
+- Delivered scripts:
+ - scripts/init_project.py
+ - scripts/check_project.py
+ - scripts/validate_instructions.py
+- Delivered test/workflow/doc updates:
+ - tests/test_release.py expanded to 22 passing tests
+ - .github/workflows/validate.yml updated to run instruction validation
+ - .github/workflows/release.yml updated to run instruction validation
+ - scripts/validate.py updated for v1.1 checks
+ - Guide split completed: REPOSITORY_GUIDE.md and template/ADOPTION_KIT_GUIDE.md
+- Validation evidence (local):
+ - python scripts/validate.py: PASS
+ - python -m unittest discover -s tests -v: OK (22 tests)
+ - python scripts/build.py: PASS, deterministic starter ZIP generated
+- Metrics evidence:
+ - metrics/V11-001-implementation-metrics.json (validated)
+- Merge and push evidence:
+ - Feature commit: 0e31425 (v1.1 onboarding tooling, safety checks, and guide split)
+ - Merged to main and pushed to origin/main
+ - Ticket commit: f102864 (Add local v1.1 ticket artifacts)

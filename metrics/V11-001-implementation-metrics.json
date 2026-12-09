@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "task_id": "V11-001",
+  "issues": [
+    "V11-001"
+  ],
+  "issue_source": "github",
+  "issue_url": null,
+  "human_ready_approval": "In-session human approval (local ticket workflow, 2026-12-09)",
+  "repository": "andre483822/agentic-sdlc-onboarding-kit",
+  "branch": "version-1-1",
+  "base_branch": "main",
+  "pr_mr_url": null,
+  "agent_identity": "GitHub Copilot",
+  "tool_model": "GPT-5.3-Codex",
+  "human_estimate_hours": 11.0,
+  "estimate_assumptions": "Assumes stdlib-only implementation, no external connector provisioning, and fixture-based tests in existing unittest framework.",
+  "agent_started_at_utc": "2026-12-09T18:43:34Z",
+  "agent_finished_at_utc": "2026-12-09T19:43:01Z",
+  "agent_elapsed_seconds": 3567,
+  "timing_source": "Git commit timestamps for baseline and feature merge commit",
+  "tokens_input": null,
+  "tokens_output": null,
+  "tokens_total": null,
+  "token_source": "not_exposed",
+  "design_questions": [
+    {
+      "question": "How to safely support existing non-empty repositories without silent overwrite?",
+      "source": "Design and implementation review during V11-001",
+      "impact": "Determined merge-first behavior, conflict reporting, and explicit overwrite confirmation token.",
+      "status": "resolved",
+      "human_owner": "Repository owner",
+      "resolution": "Implemented merge default plus explicit overwrite confirmation in scripts/init_project.py"
+    },
+    {
+      "question": "How should maintainer and adopter documentation responsibilities be separated?",
+      "source": "Guide review during V11-001",
+      "impact": "Required renaming and scope split of guide files to reduce audience confusion.",
+      "status": "resolved",
+      "human_owner": "Repository owner",
+      "resolution": "Introduced REPOSITORY_GUIDE.md and template/ADOPTION_KIT_GUIDE.md with split responsibilities"
+    }
+  ],
+  "design_question_count": 2,
+  "tests": [
+    {
+      "name": "python scripts/validate.py",
+      "result": "PASS"
+    },
+    {
+      "name": "python -m unittest discover -s tests -v",
+      "result": "PASS (22 tests)"
+    },
+    {
+      "name": "python scripts/build.py",
+      "result": "PASS (deterministic template ZIP and checksum)"
+    }
+  ],
+  "human_review_minutes": null,
+  "human_rework_minutes": null,
+  "status": "done",
+  "limitations": [
+    "Token counters are not exposed in this workflow",
+    "Human review and rework minutes were not captured in a structured timer"
+  ],
+  "human_reviewer": "Repository owner",
+  "design_path": "docs/designs/V11-001-improved-onboarding-design.md",
+  "plan_path": "docs/plans/V11-001-improved-onboarding-plan.md",
+  "plan_review_mode": "human_review_required",
+  "plan_approval_reference": "In-session explicit human plan approval prior to implementation",
+  "approved_plan_deviations": [
+    {
+      "deviation": "Guide filenames renamed and scope split after implementation to improve audience clarity",
+      "approval": "In-session human approval",
+      "evidence": "Merged in commit 0e3142593a7a706f224096bceab7e2189e628bfc"
+    }
+  ]
+}
