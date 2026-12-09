@@ -1,0 +1,35 @@
+name: Agent-supported delivery task
+description: Human-reviewed, bounded work item for agent implementation
+title: "[Agent task] "
+labels: ["needs-refinement"]
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Problem and intended outcome
+      description: Describe the business or technical problem and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: In scope and explicitly out of scope
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Testable acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: designs
+    attributes:
+      label: Design references, dependencies and unanswered questions
+    validations:
+      required: true
+  - type: textarea
+    id: approvals
+    attributes:
+      label: Human readiness approval (name/date/link)
+      description: Agent must not fill this as self-approval. Human approver completes after review.

@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "task_id": "DEMO-123",
+  "issues": [
+    "DEMO-123"
+  ],
+  "issue_source": "jira",
+  "issue_url": "https://example.invalid/browse/DEMO-123",
+  "human_ready_approval": "EXAMPLE human approval reference",
+  "repository": "EXAMPLE repository",
+  "branch": "feature/DEMO-123-tests",
+  "base_branch": "main",
+  "pr_mr_url": "https://example.invalid/merge_requests/1",
+  "agent_identity": "EXAMPLE-AGENT",
+  "tool_model": "EXAMPLE TOOL",
+  "human_estimate_hours": 2.0,
+  "estimate_assumptions": "SYNTHETIC illustrative estimate",
+  "agent_started_at_utc": "2026-01-01T10:00:00Z",
+  "agent_finished_at_utc": "2026-01-01T10:12:00Z",
+  "agent_elapsed_seconds": 720,
+  "timing_source": "SYNTHETIC example",
+  "tokens_input": null,
+  "tokens_output": null,
+  "tokens_total": null,
+  "token_source": "not_exposed",
+  "design_questions": [
+    {
+      "question": "Which error response is expected?",
+      "source": "EXAMPLE design section",
+      "impact": "Test assertion blocked",
+      "status": "resolved",
+      "human_owner": "EXAMPLE BA",
+      "resolution": "Human clarified expected status"
+    }
+  ],
+  "design_question_count": 1,
+  "tests": [
+    {
+      "name": "unit tests",
+      "result": "EXAMPLE passed"
+    }
+  ],
+  "human_review_minutes": null,
+  "human_rework_minutes": null,
+  "status": "ready_for_test",
+  "limitations": [
+    "ALL VALUES SYNTHETIC EXAMPLE"
+  ],
+  "human_reviewer": null,
+  "design_path": "docs/designs/DEMO-123-example-design.md",
+  "plan_path": "docs/plans/DEMO-123-example-plan.md",
+  "plan_review_mode": "human_review_required",
+  "plan_approval_reference": "SYNTHETIC human plan approval",
+  "approved_plan_deviations": []
+}

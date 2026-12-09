@@ -1,0 +1,11 @@
+# Agentic SDLC onboarding sign-off
+- Service / repository:
+- Engineering Lead / Product approver / Security contact:
+- Tool/model/version and approved data scope:
+- Tracker and code host:
+- Agent identities and granted permissions:
+- Human-only readiness and merge controls verified by:
+- Smoke-test date / evidence links:
+- Known limitations and exceptions:
+- Decision: approved for [specific bounded use cases] / blocked / rework
+- Human approver and date:

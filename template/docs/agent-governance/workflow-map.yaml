@@ -1,0 +1,32 @@
+# Proposed logical mapping; adapt to actual Jira/GitHub statuses and permissions.
+source_of_truth: "TODO: jira|github"
+statuses:
+  backlog: "To Do"
+  refinement: "In Refinement"
+  approved: "Ready for Delivery"
+  executing: "In Progress"
+  blocked: "Blocked"
+  review: "In Review/Test"
+  done: "Done"
+optional_detailed_stages:
+  ready_for_test: "Ready for Test"
+  in_test: "In Test"
+  ready_for_merge: "Ready for Merge"
+  merged: "Merged"
+human_only:
+  - "In Refinement -> Ready for Delivery"
+  - "In Review/Test -> Ready for Merge"
+  - "Ready for Merge -> Merged"
+  - "Merged -> Done"
+agent_if_authorised:
+  - "To Do -> In Refinement"
+  - "Ready for Delivery -> In Progress"
+  - "In Progress -> Blocked"
+  - "Blocked -> In Progress"
+  - "In Progress -> In Review/Test"
+preconditions_for_in_progress:
+  - human_approved_ticket
+  - active_isolated_branch
+  - committed_design_and_plan
+  - plan_review_or_explicit_pre_authorisation
+  - approved_agent_identity

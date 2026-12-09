@@ -1,0 +1,2 @@
+# Shared learning process
+At task closure, request a short proposal of reusable lessons: what was learned, supporting evidence, applicability, risk, and whether to update AGENTS.md, a skill or a deterministic check. Human reviewers decide whether to merge. Session transcripts are not canonical team knowledge. Persistent memory is optional and must have an approved retention, privacy and evaluation model.

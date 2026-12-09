@@ -1,0 +1,14 @@
+# Project context (complete before use)
+- Service and purpose: TODO
+- Authoritative tracker (Jira or GitHub Issues) and URL: TODO
+- Source code host (GitHub or GitLab) and URL: TODO
+- Protected base branch: TODO
+- Data classification and approved model/tools: TODO
+- Build/test/lint/security commands: TODO
+- Architecture and design references: TODO
+- Plan folder: `docs/plans/`
+- Design folder: `docs/designs/`
+- Definition of Ready and human Product/BA approver: TODO
+- Human engineering/PR reviewer: TODO
+- Escalation and security contact: TODO
+- Explicitly prohibited operations: TODO
