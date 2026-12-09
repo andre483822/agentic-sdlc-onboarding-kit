@@ -15,6 +15,7 @@ jobs:
       - name: Verify version matches tag
         run: test "v$(cat VERSION)" = "$GITHUB_REF_NAME"
       - run: python scripts/validate.py
+      - run: python scripts/validate_instructions.py --project-dir template
       - run: python -m unittest discover -s tests -v
       - run: python scripts/build.py
       - name: Publish release assets

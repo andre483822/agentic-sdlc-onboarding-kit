@@ -1,21 +1,367 @@
-import unittest,sys,zipfile,subprocess
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
-class ReleaseTests(unittest.TestCase):
- def test_build(self):
-  r=subprocess.run([sys.executable,str(ROOT/'scripts/build.py')],capture_output=True,text=True)
-  self.assertEqual(r.returncode,0,r.stdout+r.stderr)
-  v=(ROOT/'VERSION').read_text().strip()
-  p=ROOT/'dist'/f'agentic-sdlc-starter-v{v}.zip'
-  with zipfile.ZipFile(p) as z:
-   names=z.namelist()
-   self.assertIn('AGENTS.md',names)
-   self.assertIn('docs/templates/implementation-plan.md',names)
-   self.assertNotIn('scripts/build.py',names)
-   self.assertNotIn('01_Team_Leader_Quick_Start.docx',names)
- def test_policy(self):
-  s=(ROOT/'template/AGENTS.md').read_text()
-  self.assertIn('Ready for Delivery',s)
-  self.assertIn('human_review_required',s)
-  self.assertIn('docs/agent-metrics/',s)
-if __name__=='__main__':unittest.main()
+
+
+ROOT = Path(__file__).resolve().parents[1]
+INIT_SCRIPT = ROOT / "scripts/init_project.py"
+CHECK_SCRIPT = ROOT / "scripts/check_project.py"
+INSTR_SCRIPT = ROOT / "scripts/validate_instructions.py"
+BUILD_SCRIPT = ROOT / "scripts/build.py"
+METRICS_SCRIPT = ROOT / "template/scripts/validate_metrics.py"
+
+
+class ToolingTestCase(unittest.TestCase):
+  def run_cmd(self, args):
+    return subprocess.run(args, capture_output=True, text=True)
+
+  def init_args(self, target_dir, tracker="jira", code_host="github"):
+    return [
+      sys.executable,
+      str(INIT_SCRIPT),
+      "--target-dir",
+      str(target_dir),
+      "--project-name",
+      "Example Service",
+      "--tracker",
+      tracker,
+      "--code-host",
+      code_host,
+      "--repository-url",
+      "https://example.invalid/org/repo",
+      "--protected-branch",
+      "main",
+      "--approved-tool-model",
+      "copilot-gpt",
+      "--data-classification",
+      "official-sensitive",
+      "--build-command",
+      "python -m build",
+      "--test-command",
+      "python -m unittest -v",
+      "--human-ready-approver",
+      "Product Owner",
+      "--human-reviewer",
+      "Engineering Reviewer",
+      "--security-contact",
+      "Security Team",
+      "--permitted-task-classes",
+      "unit-tests,docs-updates",
+      "--output",
+      "json",
+    ]
+
+
+class ReleasePackagingTests(ToolingTestCase):
+  def test_build_and_zip_content(self):
+    result = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    version = (ROOT / "VERSION").read_text().strip()
+    archive = ROOT / "dist" / f"agentic-sdlc-starter-v{version}.zip"
+    self.assertTrue(archive.is_file())
+
+    with zipfile.ZipFile(archive) as zf:
+      names = zf.namelist()
+      self.assertIn("AGENTS.md", names)
+      self.assertIn("docs/templates/implementation-plan.md", names)
+      self.assertNotIn("scripts/build.py", names)
+      self.assertNotIn("01_Team_Leader_Quick_Start.docx", names)
+
+  def test_build_is_deterministic(self):
+    first = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
+    self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+
+    version = (ROOT / "VERSION").read_text().strip()
+    archive = ROOT / "dist" / f"agentic-sdlc-starter-v{version}.zip"
+    digest1 = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+    second = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
+    self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+    digest2 = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+    self.assertEqual(digest1, digest2)
+
+
+class WorkflowGuardrailTests(ToolingTestCase):
+  def test_release_workflow_verifies_tag_matches_version(self):
+    release_workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    self.assertIn('test "v$(cat VERSION)" = "$GITHUB_REF_NAME"', release_workflow)
+
+  def test_workflows_run_instruction_validator(self):
+    validate_workflow = (ROOT / ".github/workflows/validate.yml").read_text(encoding="utf-8")
+    release_workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    command = "python scripts/validate_instructions.py --project-dir template"
+    self.assertIn(command, validate_workflow)
+    self.assertIn(command, release_workflow)
+
+
+class InitProjectTests(ToolingTestCase):
+  def test_init_dry_run_json(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      args = self.init_args(target) + ["--dry-run"]
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      data = json.loads(result.stdout)
+      self.assertEqual(data["status"], "DRY_RUN")
+      self.assertEqual(data["tracker"], "jira")
+      self.assertEqual(data["code_host"], "github")
+
+  def test_init_dry_run_on_existing_repo_reports_conflicts(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "existing"
+      target.mkdir(parents=True)
+      (target / "ADOPTION_KIT_GUIDE.md").write_text("EXISTING\n", encoding="utf-8")
+      args = self.init_args(target) + ["--dry-run"]
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      data = json.loads(result.stdout)
+      self.assertEqual(data["existing_repo_mode"], "merge")
+      self.assertGreater(data["conflict_count"], 0)
+
+  def test_init_requires_pre_authorisation_evidence(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      args = self.init_args(target) + [
+        "--plan-review-mode",
+        "pre_authorised_execution",
+      ]
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("pre_authorised_execution requires", result.stdout)
+
+  def test_init_overwrite_mode_requires_explicit_confirmation(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "existing"
+      target.mkdir(parents=True)
+      (target / "ADOPTION_KIT_GUIDE.md").write_text("EXISTING\n", encoding="utf-8")
+      args = self.init_args(target) + ["--existing-repo-mode", "overwrite"]
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("overwrite mode requires --confirm-overwrite-existing", result.stdout)
+
+  def test_init_supports_tracker_host_variants(self):
+    variants = [
+      ("jira", "github"),
+      ("jira", "gitlab"),
+      ("github", "github"),
+      ("github", "gitlab"),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+      for index, (tracker, host) in enumerate(variants):
+        target = Path(tmp) / f"generated-{index}"
+        args = self.init_args(target, tracker=tracker, code_host=host) + ["--dry-run"]
+        result = self.run_cmd(args)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["tracker"], tracker)
+        self.assertEqual(data["code_host"], host)
+
+  def test_init_writes_and_renders_project(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      result = self.run_cmd(self.init_args(target))
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+      context = (target / "docs/project-context.md").read_text(encoding="utf-8")
+      workflow = (target / "docs/agent-governance/workflow-map.yaml").read_text(encoding="utf-8")
+      planning = (target / "docs/implementation-planning-policy.md").read_text(encoding="utf-8")
+
+      self.assertIn("Service and purpose: Example Service", context)
+      self.assertIn("source_of_truth: \"jira\"", workflow)
+      self.assertIn("not pre-authorised; default human review required", planning)
+
+  def test_init_merge_mode_preserves_existing_conflicting_files(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "existing"
+      target.mkdir(parents=True)
+      (target / "ADOPTION_KIT_GUIDE.md").write_text("KEEP_ME\n", encoding="utf-8")
+
+      result = self.run_cmd(self.init_args(target))
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertEqual((target / "ADOPTION_KIT_GUIDE.md").read_text(encoding="utf-8"), "KEEP_ME\n")
+
+      data = json.loads(result.stdout)
+      self.assertGreater(data["planned_changes"]["skip_conflict"], 0)
+
+  def test_init_overwrite_mode_replaces_existing_files_with_confirmation(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "existing"
+      target.mkdir(parents=True)
+      (target / "ADOPTION_KIT_GUIDE.md").write_text("OLD\n", encoding="utf-8")
+
+      args = self.init_args(target) + [
+        "--existing-repo-mode",
+        "overwrite",
+        "--confirm-overwrite-existing",
+        "OVERWRITE_EXISTING_FILES",
+      ]
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+      guide = (target / "ADOPTION_KIT_GUIDE.md").read_text(encoding="utf-8")
+      self.assertIn("Agentic SDLC", guide)
+
+      data = json.loads(result.stdout)
+      self.assertGreaterEqual(data["planned_changes"]["overwrite"], 1)
+
+
+class ReadinessCheckerTests(ToolingTestCase):
+  def test_readiness_pass_and_manual_distinction(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      init_result = self.run_cmd(self.init_args(target))
+      self.assertEqual(init_result.returncode, 0, init_result.stdout + init_result.stderr)
+
+      check_result = self.run_cmd(
+        [sys.executable, str(CHECK_SCRIPT), "--project-dir", str(target), "--output", "json"]
+      )
+      self.assertEqual(check_result.returncode, 0, check_result.stdout + check_result.stderr)
+      payload = json.loads(check_result.stdout)
+      self.assertEqual(payload["summary"]["overall_status"], "PASS")
+      statuses = {entry["status"] for entry in payload["results"]}
+      self.assertIn("MANUAL_VERIFICATION", statuses)
+
+  def test_readiness_fail_for_unresolved_approval_fields(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      init_result = self.run_cmd(self.init_args(target))
+      self.assertEqual(init_result.returncode, 0, init_result.stdout + init_result.stderr)
+
+      policy = target / "docs/implementation-planning-policy.md"
+      text = policy.read_text(encoding="utf-8")
+      text = text.replace(
+        "- Human authoriser, date and evidence: not pre-authorised; default human review required",
+        "- Human authoriser, date and evidence: TODO",
+      )
+      policy.write_text(text, encoding="utf-8")
+
+      check_result = self.run_cmd(
+        [sys.executable, str(CHECK_SCRIPT), "--project-dir", str(target), "--output", "json"]
+      )
+      self.assertEqual(check_result.returncode, 1)
+      payload = json.loads(check_result.stdout)
+      self.assertEqual(payload["summary"]["overall_status"], "FAIL")
+
+
+class InstructionValidatorTests(ToolingTestCase):
+  def test_instruction_validator_passes_initialized_project(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      init_result = self.run_cmd(self.init_args(target))
+      self.assertEqual(init_result.returncode, 0, init_result.stdout + init_result.stderr)
+
+      validate_result = self.run_cmd(
+        [sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target), "--output", "json", "--strict-placeholders"]
+      )
+      self.assertEqual(validate_result.returncode, 0, validate_result.stdout + validate_result.stderr)
+      payload = json.loads(validate_result.stdout)
+      self.assertEqual(payload["summary"]["status"], "PASS")
+
+  def test_instruction_validator_detects_transition_conflict(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      init_result = self.run_cmd(self.init_args(target))
+      self.assertEqual(init_result.returncode, 0, init_result.stdout + init_result.stderr)
+
+      workflow = target / "docs/agent-governance/workflow-map.yaml"
+      content = workflow.read_text(encoding="utf-8")
+      content = content.replace(
+        '  - "In Progress -> In Review/Test"\n',
+        '  - "In Progress -> In Review/Test"\n  - "In Review/Test -> Done"\n',
+      )
+      workflow.write_text(content, encoding="utf-8")
+
+      validate_result = self.run_cmd(
+        [sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target), "--output", "json", "--strict-placeholders"]
+      )
+      self.assertEqual(validate_result.returncode, 1)
+      payload = json.loads(validate_result.stdout)
+      rule_ids = {item["rule_id"] for item in payload["findings"]}
+      self.assertIn("workflow.agent_scope_violation", rule_ids)
+
+  def test_instruction_validator_detects_broken_reference(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      init_result = self.run_cmd(self.init_args(target))
+      self.assertEqual(init_result.returncode, 0, init_result.stdout + init_result.stderr)
+
+      agents = target / "AGENTS.md"
+      text = agents.read_text(encoding="utf-8")
+      text += "\nBroken path: `docs/missing/does-not-exist.md`\n"
+      agents.write_text(text, encoding="utf-8")
+
+      validate_result = self.run_cmd(
+        [sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target), "--output", "json", "--strict-placeholders"]
+      )
+      self.assertEqual(validate_result.returncode, 1)
+      payload = json.loads(validate_result.stdout)
+      rule_ids = {item["rule_id"] for item in payload["findings"]}
+      self.assertIn("references.existing_path", rule_ids)
+
+
+class MetricsValidatorTests(ToolingTestCase):
+  def test_metrics_validator_positive_example(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(sample)])
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+  def test_metrics_validator_missing_approval_after_start_fails(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "record.json"
+      data = json.loads(sample.read_text(encoding="utf-8"))
+      data["status"] = "in_progress"
+      data["human_ready_approval"] = None
+      target.write_text(json.dumps(data), encoding="utf-8")
+
+      result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(target)])
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("human readiness approval reference required", result.stdout)
+
+  def test_metrics_validator_allows_null_token_counters(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "record.json"
+      data = json.loads(sample.read_text(encoding="utf-8"))
+      data["tokens_input"] = None
+      data["tokens_output"] = None
+      data["tokens_total"] = None
+      target.write_text(json.dumps(data), encoding="utf-8")
+
+      result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(target)])
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+  def test_metrics_validator_design_question_mismatch_fails(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "record.json"
+      data = json.loads(sample.read_text(encoding="utf-8"))
+      data["design_question_count"] = 7
+      target.write_text(json.dumps(data), encoding="utf-8")
+
+      result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(target)])
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("design_question_count mismatch", result.stdout)
+
+  def test_metrics_validator_timestamp_must_be_utc(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "record.json"
+      data = json.loads(sample.read_text(encoding="utf-8"))
+      data["agent_started_at_utc"] = "2026-01-01T10:00:00+01:00"
+      target.write_text(json.dumps(data), encoding="utf-8")
+
+      result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(target)])
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("agent_started_at_utc must be UTC", result.stdout)
+
+
+if __name__ == "__main__":
+  unittest.main()
