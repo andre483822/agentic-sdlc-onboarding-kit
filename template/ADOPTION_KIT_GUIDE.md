@@ -12,18 +12,23 @@ Note: `init_project.py` copies this guide into your repository. In your reposito
 ## Getting the starter kit
 Download the starter kit from the repository GitHub Releases page.
 1. Select the required release tag (for example `v1.1.0`).
-2. Download `agentic-sdlc-starter-vX.Y.Z.zip` and `agentic-sdlc-starter-vX.Y.Z.zip.sha256` into the same folder.
+2. Download `agentic-sdlc-starter-vX.Y.Z.zip` and `agentic-sdlc-starter-vX.Y.Z.zip.sha256` into the same folder. Use the browser on the Releases page, or the command line (replace `<releases-url>` with the release's download URL shown on the Releases page):
+```bash
+curl -L -O "<releases-url>/agentic-sdlc-starter-vX.Y.Z.zip" -O "<releases-url>/agentic-sdlc-starter-vX.Y.Z.zip.sha256"
+```
+```powershell
+curl.exe -L -O "<releases-url>/agentic-sdlc-starter-vX.Y.Z.zip" -O "<releases-url>/agentic-sdlc-starter-vX.Y.Z.zip.sha256"
+```
 3. Verify the checksum. The `.sha256` file contains the expected hash; the two values must match.
 ```bash
 # Linux / macOS / Git Bash
 sha256sum -c agentic-sdlc-starter-vX.Y.Z.zip.sha256
 ```
 ```powershell
-# Windows PowerShell
-(Get-FileHash .\agentic-sdlc-starter-vX.Y.Z.zip -Algorithm SHA256).Hash.ToLower()
-Get-Content .\agentic-sdlc-starter-vX.Y.Z.zip.sha256
+# Windows PowerShell: prints True when the checksum matches, False when it does not
+(Get-FileHash .\agentic-sdlc-starter-vX.Y.Z.zip -Algorithm SHA256).Hash.ToLower() -eq ((Get-Content .\agentic-sdlc-starter-vX.Y.Z.zip.sha256) -split '\s+')[0]
 ```
-Do not continue if the hashes differ.
+Expected end-result: `sha256sum` prints `OK`, or PowerShell prints `True`. Do not continue otherwise; download the files again.
 4. Extract the ZIP into a working folder, for example `agentic-sdlc-kit`. This folder is "the kit folder" in the rest of this guide.
 ```bash
 unzip agentic-sdlc-starter-vX.Y.Z.zip -d agentic-sdlc-kit
@@ -35,7 +40,7 @@ Expand-Archive .\agentic-sdlc-starter-vX.Y.Z.zip -DestinationPath .\agentic-sdlc
 Do not copy the kit folder into your repository by hand. The ZIP contains the template files twice (at its root and under `template/`) plus the kit's own tooling, so a manual copy puts duplicates and tooling into your project. Always install with `init_project.py`, which copies only the `template/` content into your repository.
 
 ## Quick start
-Run all commands from the kit folder. Replace `<target-dir>` with your repository folder, or a new folder whose parent exists (for example `/tmp/new-project` on Linux/macOS or `$env:TEMP\new-project` in Windows PowerShell).
+Run all commands from the kit folder. Replace `<target-dir>` with your repository folder, or a new folder whose parent exists (for example `/tmp/new-project` on Linux/macOS or `$env:TEMP\new-project` in Windows PowerShell). Replace each `<...>` placeholder including the angle brackets, and put paths that contain spaces in double quotes.
 
 1. Create `kit-config.json` in the kit folder with your own approved values. Use underscores in key names.
 ```json
@@ -55,28 +60,38 @@ Run all commands from the kit folder. Replace `<target-dir>` with your repositor
   "permitted_task_classes": ["unit-tests", "docs-updates"]
 }
 ```
-Do not copy the example values verbatim; they are placeholders.
+Do not copy the example values verbatim; they are placeholders. Save the file as UTF-8 text (with or without a BOM, so Notepad and PowerShell both work).
 
 2. Preview (no files are written):
 ```bash
-python scripts/init_project.py --config kit-config.json --target-dir <target-dir> --dry-run --output json
+python scripts/init_project.py --config kit-config.json --target-dir <target-dir> --dry-run
 ```
-Expected end-result: `"status": "DRY_RUN"`, with `create` operations and no `overwrite` operations.
+Expected end-result: a header naming the script, progress lines `[1/4]` to `[4/4]`, and `RESULT: PASS - dry run complete, no files were written.` The file operations show `create` entries and no `overwrite` entries.
 
 3. Apply:
 ```bash
-python scripts/init_project.py --config kit-config.json --target-dir <target-dir> --output json
+python scripts/init_project.py --config kit-config.json --target-dir <target-dir>
 ```
-Expected end-result: `"status": "CREATED"` and the starter files in `<target-dir>`.
+Expected end-result: `RESULT: PASS - N file(s) written to <target-dir>` (status `CREATED`), followed by the exact commands for the next step.
 
 4. Check readiness and instruction consistency:
 ```bash
 python scripts/check_project.py --project-dir <target-dir>
 python scripts/validate_instructions.py --project-dir <target-dir>
 ```
-Expected end-result: both report PASS (the readiness report also lists MANUAL_VERIFICATION items you must confirm on your platform). The next section explains what to do about FAIL.
+Expected end-result: both end with `RESULT: PASS`. The readiness report also lists MANUAL VERIFICATION items you must confirm on your platform. "Reading the output" below explains what to do about FAIL.
 
 5. Continue with the onboarding path below, starting at `docs/onboarding/01-prerequisites.md` in your repository.
+
+## Reading the output
+Every script prints a header with its name and the kit version, numbered progress lines while it works, and a final `RESULT:` line.
+| Result line | Meaning | What to do |
+| --- | --- | --- |
+| `RESULT: PASS` | The step completed. | Follow the "Next steps" printed below it. |
+| `RESULT: PASS WITH ACTION NEEDED` | `init_project.py` finished but kept existing files that conflict with the kit. | Merge the kit content into the listed files by hand (see Use Case 2). |
+| `RESULT: FAIL` | Nothing is broken silently; the problems are listed above the result. | Fix each listed item and run the same command again. |
+
+Exit codes: `0` success, `1` the checks found problems or a step failed, `2` the command could not run (for example a wrong path or an invalid option). `check_project.py` hides passing checks by default; add `--verbose` to list them. For tools and pipelines add `--output json`, which prints only JSON and no header or progress lines.
 
 ## Where each script lives and runs
 | Script | Lives in | Run from |
@@ -172,31 +187,35 @@ Problem statement: "I need to create a fresh project baseline from the kit with 
 
 1. Preview:
 ```bash
-python scripts/init_project.py --config kit-config.json --target-dir <new-project-dir> --dry-run --output json
+python scripts/init_project.py --config kit-config.json --target-dir <new-project-dir> --dry-run
 ```
-Expected end-result: DRY_RUN with mostly create operations and zero destructive operations.
+Expected end-result: `RESULT: PASS`, with mostly create operations and zero destructive operations.
 
 2. Apply:
 ```bash
-python scripts/init_project.py --config kit-config.json --target-dir <new-project-dir> --output json
+python scripts/init_project.py --config kit-config.json --target-dir <new-project-dir>
 ```
-Expected end-result: CREATED summary and generated project files configured with provided values.
+Expected end-result: `RESULT: PASS`, status CREATED, and generated project files configured with provided values.
 
 ### Use Case 2: Existing repository adoption in safe merge mode
 You are adopting the kit into a repository that already contains instructions, CI, and project files.
 Problem statement: "I need to add kit files without unexpectedly overwriting existing project content."
 
-1. Preview merge into existing repo:
-```bash
-python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --dry-run --output json
-```
-Expected end-result: conflict list identifies files already present; no files are changed.
+1. Create a branch in the existing repository first (for example `git switch -c adopt-agentic-kit`) so the merge can be reviewed or reverted with git.
 
-2. Apply safe merge:
+2. Preview merge into existing repo:
 ```bash
-python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --output json
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --dry-run
 ```
-Expected end-result: new files are created, conflicting files are preserved, and summary reports skip_conflict entries.
+Expected end-result: a `Conflicts:` list names the files already present (they would be kept unchanged); no files are changed.
+
+3. Apply safe merge:
+```bash
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir>
+```
+Expected end-result: new files are created, conflicting files are preserved, and the result reads `PASS WITH ACTION NEEDED` while conflicts remain.
+
+4. Resolve each conflicting file by hand. The kit's version of every file is in the `template/` folder of the kit. `AGENTS.md` and the PR/MR template must keep the kit's gate rules, so copy the missing wording from `template/AGENTS.md` and `template/.github/pull_request_template.md` (or the `.gitlab` equivalent) into your files, then run the Use Case 4 checks.
 
 ### Use Case 3: Controlled overwrite mode for existing repositories
 You have explicit human approval to replace conflicting files in an existing repository.
@@ -205,15 +224,15 @@ Problem statement: "I need to intentionally overwrite known conflicts and requir
 1. Make sure the target repository has no uncommitted work (`git status` is clean) so the overwrite can be reviewed or reverted with git.
 2. Preview the overwrite and review the conflict list (no files are changed):
 ```bash
-python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --existing-repo-mode overwrite --confirm-overwrite-existing OVERWRITE_EXISTING_FILES --dry-run --output json
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --existing-repo-mode overwrite --confirm-overwrite-existing OVERWRITE_EXISTING_FILES --dry-run
 ```
-Expected end-result: DRY_RUN reporting the files that would be overwritten.
+Expected end-result: an `Existing files that would be overwritten:` list naming each file (in JSON output, the `overwritten` array); no files are changed.
 
 3. Run only if explicitly approved:
 ```bash
-python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --existing-repo-mode overwrite --confirm-overwrite-existing OVERWRITE_EXISTING_FILES --output json
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --existing-repo-mode overwrite --confirm-overwrite-existing OVERWRITE_EXISTING_FILES
 ```
-Expected end-result: conflicting files are overwritten and summary reports overwrite entries.
+Expected end-result: the listed files are overwritten and the summary reports overwrite entries. Review the change with `git diff` in the target repository.
 
 ### Use Case 4: Post-initialization readiness and consistency checks
 You initialized or merged the kit and now need operational confidence before agent-driven delivery starts.
@@ -221,18 +240,21 @@ Problem statement: "I need a local readiness verdict plus deterministic instruct
 
 1. Run readiness report (from the kit folder):
 ```bash
-python scripts/check_project.py --project-dir <target-repo-dir> --output json
+python scripts/check_project.py --project-dir <target-repo-dir>
 ```
-Expected end-result: clear local PASS/FAIL plus explicit MANUAL_VERIFICATION items for platform controls.
+Expected end-result: `RESULT: PASS` or a `FAILED CHECKS` list with a fix for each item, plus the MANUAL VERIFICATION items for platform controls. The report includes the same governance-rule check as step 2, so a repository whose own `AGENTS.md` lacks the kit's gate rules fails here too.
 
 2. Run instruction consistency check (from the kit folder):
 ```bash
-python scripts/validate_instructions.py --project-dir <target-repo-dir> --output json
+python scripts/validate_instructions.py --project-dir <target-repo-dir>
 ```
-Expected end-result: PASS when invariant rules hold; otherwise actionable findings by file and rule.
+Expected end-result: `RESULT: PASS` when invariant rules hold; otherwise an `ERRORS` list grouped by file, each with a fix.
 
 3. Act on the results.
-- **FAIL:** read the finding, fix the named file in your repository (typically a remaining `TODO` in `docs/project-context.md` or `docs/implementation-planning-policy.md`), then run both checks again until neither reports FAIL.
+- **FAIL:** read the finding and fix the named file in your repository, then run both checks again until neither reports FAIL. The most common causes are:
+  - *Missing gate wording in `AGENTS.md` or the PR/MR template* (rules `gates.required_markers`, `template.pr_required_fields`): merge mode kept your own file. Copy the missing wording from the kit's `template/` copy of that file.
+  - *A required file is missing*: restore it from the kit's `template/` folder.
+  - *A `TODO` in `docs/project-context.md` or `docs/implementation-planning-policy.md`*: only if you edited them; replace it with a real value.
 - **MANUAL_VERIFICATION:** these are platform controls the scripts cannot see (for example branch protection and reviewer rules). Confirm each one in your platform and record it in the sign-off from `docs/onboarding/04-smoke-test.md`.
 - **Warnings or onboarding notes about `TODO` placeholders:** resolve them before agents are enabled; add `--strict-placeholders` to `validate_instructions.py` to make them errors.
 
@@ -240,11 +262,17 @@ Expected end-result: PASS when invariant rules hold; otherwise actionable findin
 You completed a ticket and need to confirm metrics evidence is valid before PR/MR handoff.
 Problem statement: "I need a deterministic validation of the task metrics JSON record."
 
-1. Run from your repository root (the script was copied there by `init_project.py`):
+1. Try the script first on the example record that ships with the kit. Run from your repository root (the script was copied there by `init_project.py`):
 ```bash
-python scripts/validate_metrics.py docs/agent-metrics/<TICKET-ID>.json
+python scripts/validate_metrics.py docs/examples/DEMO-123-metrics.json
 ```
-Expected end-result: PASS for valid record, or explicit field-level errors that must be corrected.
+Expected end-result: `RESULT: PASS`.
+
+2. Validate your own record. `<TICKET-ID>` is a placeholder; use your real ticket id (for example `PROJ-123`). Start from `docs/templates/task-metrics.json` and save the record as `docs/agent-metrics/PROJ-123.json`:
+```bash
+python scripts/validate_metrics.py docs/agent-metrics/PROJ-123.json
+```
+Expected end-result: `RESULT: PASS` for a valid record, or an `ERRORS` list of field-level problems that must be corrected. A wrong or placeholder path is reported as such, not as a validation failure.
 
 ## Recommended sequence for adopting teams
 1. Acquire the tagged starter ZIP, verify its checksum and extract it (see "Getting the starter kit").
