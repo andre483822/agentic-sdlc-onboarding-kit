@@ -663,6 +663,50 @@ class InstructionValidatorTests(ToolingTestCase):
       self.assertIn("references.existing_path", rule_ids)
 
 
+class InstructionValidatorOutputTests(ToolingTestCase):
+  def install(self, tmp):
+    target = Path(tmp) / "generated-project"
+    result = self.run_cmd(self.init_args(target))
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    return target
+
+  def test_text_pass_has_header_progress_result_and_next_steps(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = self.install(tmp)
+      result = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target)])
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      for expected in ("validate_instructions.py", "Agentic SDLC Starter Kit", "[1/4]", "[4/4]",
+                       "RESULT: PASS", "check_project.py --project-dir"):
+        self.assertIn(expected, result.stdout)
+
+  def test_text_fail_groups_errors_and_points_to_kit_copy(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = self.install(tmp)
+      (target / "AGENTS.md").write_text("# Our own rules\n", encoding="utf-8")
+      result = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target)])
+      self.assertEqual(result.returncode, 1, result.stdout)
+      for expected in ("ERRORS (1)", "AGENTS.md", "[gates.required_markers]",
+                       "Copy the missing wording from the kit's template/AGENTS.md", "RESULT: FAIL"):
+        self.assertIn(expected, result.stdout)
+
+  def test_template_baseline_shows_onboarding_notes_but_passes(self):
+    result = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(ROOT / "template")])
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    self.assertIn("ONBOARDING NOTES", result.stdout)
+    self.assertIn("--strict-placeholders", result.stdout)
+    self.assertIn("RESULT: PASS", result.stdout)
+
+  def test_json_pure_and_missing_dir_fails_clearly(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = self.install(tmp)
+      result = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target), "--output", "json"])
+      self.assertEqual(json.loads(result.stdout)["summary"]["status"], "PASS")
+      result = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(Path(tmp) / "nope")])
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("ERROR: project directory does not exist", result.stdout)
+      self.assertIn("RESULT: FAIL", result.stdout)
+
+
 class MetricsValidatorTests(ToolingTestCase):
   def test_metrics_validator_positive_example(self):
     sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
