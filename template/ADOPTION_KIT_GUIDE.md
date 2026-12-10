@@ -60,6 +60,35 @@ Purpose: validate ticket metrics records for structural and governance-related r
 
 ## Usage
 
+### Initializer options
+Run `python scripts/init_project.py --help` for the options and valid choices. Required values can be supplied as flags, in a JSON `--config` object, or through `--interactive`. For config keys use option names with underscores (for example `project_name`); hyphens are also accepted. Explicit command-line values override config values. `--config`, `--interactive`, `--dry-run`, and `--output` are command-line controls, not config keys.
+
+| Option | Accepted value |
+| --- | --- |
+| `--target-dir` | Required directory path outside the kit; an existing directory or a new directory with an existing parent. Root and home are not allowed. |
+| `--project-name` | Required non-empty project name. |
+| `--tracker` | Required: `jira`, `github`, or `tickets`. |
+| `--code-host` | Required: `github` or `gitlab`. |
+| `--repository-url` | Required HTTP, HTTPS, or SSH URL, or `git@host:path`. |
+| `--protected-branch` | Required non-empty base branch name, such as `main`. |
+| `--approved-tool-model` | Required non-empty tool/model name approved by your organisation; not a fixed list. |
+| `--data-classification` | Required non-empty classification used by your organisation; not a fixed list. |
+| `--build-command`, `--test-command` | Required non-empty commands, quoted when they contain spaces. They are recorded, not run. |
+| `--lint-command`, `--security-command` | Non-empty commands; each defaults to `not_configured`. They are recorded, not run. |
+| `--plan-path`, `--design-path` | Non-empty folder paths; default to `docs/plans/` and `docs/designs/`. |
+| `--human-ready-approver`, `--human-reviewer`, `--security-contact` | Required non-empty human approver, reviewer, and contact values. |
+| `--permitted-task-classes` | Required non-empty comma-separated list of task classes approved for your project; no fixed list. |
+| `--plan-review-mode` | `human_review_required` (default) or `pre_authorised_execution`. |
+| `--plan-authoriser`, `--plan-authorisation-evidence`, `--pre-authorised-categories` | Required for `pre_authorised_execution`: a named human, approval evidence, and a non-empty comma-separated list of approved categories. |
+| `--existing-repo-mode` | `merge` (default, preserves conflicts) or `overwrite` (replaces conflicts). |
+| `--confirm-overwrite-existing` | Required for overwrite: exactly `OVERWRITE_EXISTING_FILES`. |
+| `--config` | Path to a JSON object; list options accept either a comma-separated string or an array of non-empty strings. |
+| `--interactive` | Flag: prompt for missing required inputs. |
+| `--dry-run` | Flag: preview without writing. |
+| `--output` | `text` (default) or `json`. Errors may be printed as text even with JSON output. |
+
+Use your own approved values rather than copying the examples verbatim. Initialisation records the provided settings; it does not verify external approvals or configure platform controls.
+
 ### Use Case 1: New project initialization
 You are onboarding a brand-new project directory and want fully rendered starter files.
 Problem statement: "I need to create a fresh project baseline from the kit with explicit governance and command configuration values."

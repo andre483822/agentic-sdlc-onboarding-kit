@@ -56,37 +56,40 @@ class InitConfig:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Initialize a project from template/ safely")
-    parser.add_argument("--target-dir", help="Target directory for initialized project")
-    parser.add_argument("--config", help="Path to JSON config file")
+    parser = argparse.ArgumentParser(
+        description="Initialize a project from template/ safely",
+        epilog="Required values may be supplied on the command line, in --config, or via --interactive. "
+        "Command-line values take precedence over config values.",
+    )
+    parser.add_argument("--target-dir", help="Required: target directory, outside the kit directory; its parent must exist")
+    parser.add_argument("--config", help="Path to a JSON object of option values (use underscores for hyphens)")
     parser.add_argument("--interactive", action="store_true", help="Prompt for missing fields")
 
-    parser.add_argument("--project-name")
-    parser.add_argument("--tracker", choices=sorted(ALLOWED_TRACKERS))
-    parser.add_argument("--code-host", choices=sorted(ALLOWED_CODE_HOSTS))
-    parser.add_argument("--repository-url")
-    parser.add_argument("--protected-branch")
-    parser.add_argument("--approved-tool-model")
-    parser.add_argument("--data-classification")
-    parser.add_argument("--build-command")
-    parser.add_argument("--test-command")
-    parser.add_argument("--lint-command", default="not_configured")
-    parser.add_argument("--security-command", default="not_configured")
-    parser.add_argument("--plan-path", default="docs/plans/")
-    parser.add_argument("--design-path", default="docs/designs/")
-    parser.add_argument("--human-ready-approver")
-    parser.add_argument("--human-reviewer")
-    parser.add_argument("--security-contact")
-    parser.add_argument("--permitted-task-classes", help="Comma-separated task classes")
-    parser.add_argument("--plan-review-mode", choices=sorted(PLAN_MODES), default="human_review_required")
-    parser.add_argument("--plan-authoriser")
-    parser.add_argument("--plan-authorisation-evidence")
-    parser.add_argument("--pre-authorised-categories", help="Comma-separated categories")
+    parser.add_argument("--project-name", help="Required: non-empty project name")
+    parser.add_argument("--tracker", choices=sorted(ALLOWED_TRACKERS), help="Required: authoritative work tracker")
+    parser.add_argument("--code-host", choices=sorted(ALLOWED_CODE_HOSTS), help="Required: source code host")
+    parser.add_argument("--repository-url", help="Required: http(s) or ssh URL, or git@host:path")
+    parser.add_argument("--protected-branch", help="Required: protected base branch name, e.g. main")
+    parser.add_argument("--approved-tool-model", help="Required: your organisation's approved tool/model")
+    parser.add_argument("--data-classification", help="Required: your organisation's data classification")
+    parser.add_argument("--build-command", help="Required: project build command")
+    parser.add_argument("--test-command", help="Required: project test command")
+    parser.add_argument("--lint-command", help="Project lint command (default: not_configured)")
+    parser.add_argument("--security-command", help="Project security command (default: not_configured)")
+    parser.add_argument("--plan-path", help="Plan folder path (default: docs/plans/)")
+    parser.add_argument("--design-path", help="Design folder path (default: docs/designs/)")
+    parser.add_argument("--human-ready-approver", help="Required: human Product/BA readiness approver")
+    parser.add_argument("--human-reviewer", help="Required: human engineering reviewer")
+    parser.add_argument("--security-contact", help="Required: security escalation contact")
+    parser.add_argument("--permitted-task-classes", help="Required: comma-separated, organisation-approved task classes")
+    parser.add_argument("--plan-review-mode", choices=sorted(PLAN_MODES), help="Plan review mode (default: human_review_required)")
+    parser.add_argument("--plan-authoriser", help="Named human authoriser for pre_authorised_execution")
+    parser.add_argument("--plan-authorisation-evidence", help="Approval evidence for pre_authorised_execution")
+    parser.add_argument("--pre-authorised-categories", help="Comma-separated approved categories for pre_authorised_execution")
     parser.add_argument(
         "--existing-repo-mode",
         choices=sorted(EXISTING_REPO_MODES),
-        default="merge",
-        help="When target directory is non-empty: merge (safe) or overwrite (destructive)",
+        help="When target directory is non-empty: merge (default, safe) or overwrite (destructive)",
     )
     parser.add_argument(
         "--confirm-overwrite-existing",
@@ -97,7 +100,7 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument("--dry-run", action="store_true", help="Preview actions without writing files")
-    parser.add_argument("--output", choices=["text", "json"], default="text")
+    parser.add_argument("--output", choices=["text", "json"], default="text", help="Summary format (default: text)")
     return parser.parse_args()
 
 
@@ -115,13 +118,19 @@ def load_config(path: str | None) -> Dict[str, object]:
         raise ValueError(f"invalid JSON config: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError("config must be a JSON object")
+    valid_keys = set(InitConfig.__dataclass_fields__) - {"dry_run", "output"}
+    seen: set[str] = set()
+    for key, value in data.items():
+        field = key.replace("-", "_")
+        if field not in valid_keys:
+            raise ValueError(f"unknown config key: {key}. Use --help for supported options; "
+                             "output and dry-run are command-line only")
+        if field in seen:
+            raise ValueError(f"duplicate config option: {field} (use either underscores or hyphens)")
+        if value is None:
+            raise ValueError(f"config value for {key} cannot be null; omit it or provide a value")
+        seen.add(field)
     return data
-
-
-def choose(cli_value: object, cfg: Dict[str, object], key: str) -> object:
-    if cli_value is not None:
-        return cli_value
-    return cfg.get(key)
 
 
 def prompt_if_needed(value: object, prompt_text: str) -> str:
@@ -143,9 +152,17 @@ def split_csv(value: object) -> List[str]:
 
 def validate_url(value: str) -> bool:
     if value.startswith("git@") and ":" in value:
-        return True
-    parsed = urlparse(value)
-    if parsed.scheme in {"http", "https", "ssh"} and parsed.netloc:
+        host, path = value[4:].split(":", 1)
+        return bool(host and path and not any(c.isspace() for c in value))
+    try:
+        parsed = urlparse(value)
+        hostname = parsed.hostname
+        parsed.port
+    except ValueError:
+        return False
+    if any(c.isspace() for c in value):
+        return False
+    if parsed.scheme in {"http", "https", "ssh"} and hostname:
         return True
     return False
 
@@ -178,8 +195,8 @@ def target_has_contents(target: Path) -> bool:
 
 
 def require_str(name: str, value: str | None, errors: List[str]) -> str:
-    if not value:
-        errors.append(f"missing required input: {name}")
+    if not value or not value.strip():
+        errors.append(f"missing required input: {name} (provide a non-empty --{name.replace('_', '-')})")
         return ""
     return value.strip()
 
@@ -188,51 +205,68 @@ def build_config(args: argparse.Namespace, cfg: Dict[str, object]) -> InitConfig
     interactive = bool(args.interactive)
     errors: List[str] = []
 
-    def get_required(field: str, prompt_text: str) -> str:
-        selected = choose(getattr(args, field), cfg, field.replace("_", "-"))
+    def selected_value(field: str) -> object:
+        value = getattr(args, field)
+        if value is not None:
+            return value
+        return cfg.get(field, cfg.get(field.replace("_", "-")))
+
+    def get_text(field: str, prompt_text: str, default: str | None = None, required: bool = False) -> str:
+        selected = selected_value(field)
         if selected is None:
-            selected = choose(getattr(args, field), cfg, field)
+            selected = default
         if interactive:
-            selected = prompt_if_needed(selected, prompt_text)
+            if required and (selected is None or selected == ""):
+                selected = prompt_if_needed(selected, prompt_text)
         if selected is None:
-            selected = ""
-        return require_str(field, str(selected).strip(), errors)
+            return require_str(field, "", errors) if required else ""
+        if not isinstance(selected, str):
+            errors.append(f"{field} must be a non-empty string")
+            return ""
+        return require_str(field, selected, errors)
 
-    target_raw = choose(args.target_dir, cfg, "target_dir")
-    if target_raw is None and interactive:
-        target_raw = prompt_if_needed(None, "target directory")
-    target_str = require_str("target_dir", str(target_raw).strip() if target_raw else "", errors)
+    def get_list(field: str) -> List[str]:
+        value = selected_value(field)
+        if value is None:
+            return []
+        if not isinstance(value, (str, list)) or (
+            isinstance(value, list) and any(not isinstance(item, str) or not item.strip() for item in value)
+        ):
+            errors.append(f"{field} must be a comma-separated string or JSON array of non-empty strings")
+            return []
+        return split_csv(value)
 
-    project_name = get_required("project_name", "project name")
-    tracker = get_required("tracker", "tracker (jira|github|tickets)").lower()
-    code_host = get_required("code_host", "code host (github|gitlab)").lower()
-    repository_url = get_required("repository_url", "repository URL")
-    protected_branch = get_required("protected_branch", "protected base branch")
-    approved_tool_model = get_required("approved_tool_model", "approved tool/model")
-    data_classification = get_required("data_classification", "data classification")
-    build_command = get_required("build_command", "build command")
-    test_command = get_required("test_command", "test command")
-    human_ready_approver = get_required("human_ready_approver", "human Product/BA readiness approver")
-    human_reviewer = get_required("human_reviewer", "human engineering reviewer")
-    security_contact = get_required("security_contact", "security contact")
+    target_str = get_text("target_dir", "target directory", required=True)
+    project_name = get_text("project_name", "project name", required=True)
+    tracker = get_text("tracker", "tracker (jira|github|tickets)", required=True).lower()
+    code_host = get_text("code_host", "code host (github|gitlab)", required=True).lower()
+    repository_url = get_text("repository_url", "repository URL", required=True)
+    protected_branch = get_text("protected_branch", "protected base branch", required=True)
+    approved_tool_model = get_text("approved_tool_model", "approved tool/model", required=True)
+    data_classification = get_text("data_classification", "data classification", required=True)
+    build_command = get_text("build_command", "build command", required=True)
+    test_command = get_text("test_command", "test command", required=True)
+    human_ready_approver = get_text("human_ready_approver", "human Product/BA readiness approver", required=True)
+    human_reviewer = get_text("human_reviewer", "human engineering reviewer", required=True)
+    security_contact = get_text("security_contact", "security contact", required=True)
 
-    lint_command = str(choose(args.lint_command, cfg, "lint_command") or "not_configured").strip()
-    security_command = str(choose(args.security_command, cfg, "security_command") or "not_configured").strip()
-    plan_path = str(choose(args.plan_path, cfg, "plan_path") or "docs/plans/").strip()
-    design_path = str(choose(args.design_path, cfg, "design_path") or "docs/designs/").strip()
+    lint_command = get_text("lint_command", "lint command", default="not_configured")
+    security_command = get_text("security_command", "security command", default="not_configured")
+    plan_path = get_text("plan_path", "plan path", default="docs/plans/")
+    design_path = get_text("design_path", "design path", default="docs/designs/")
 
-    permitted_task_classes = split_csv(choose(args.permitted_task_classes, cfg, "permitted_task_classes"))
+    permitted_task_classes = get_list("permitted_task_classes")
     if not permitted_task_classes and interactive:
         permitted_task_classes = split_csv(prompt_if_needed(None, "permitted task classes (comma-separated)"))
     if not permitted_task_classes:
-        errors.append("missing required input: permitted_task_classes")
+        errors.append("missing required input: permitted_task_classes (provide comma-separated task classes)")
 
-    plan_review_mode = str(choose(args.plan_review_mode, cfg, "plan_review_mode") or "human_review_required").strip()
-    plan_authoriser = choose(args.plan_authoriser, cfg, "plan_authoriser")
-    plan_authorisation_evidence = choose(args.plan_authorisation_evidence, cfg, "plan_authorisation_evidence")
-    pre_authorised_categories = split_csv(choose(args.pre_authorised_categories, cfg, "pre_authorised_categories"))
-    existing_repo_mode = str(choose(args.existing_repo_mode, cfg, "existing_repo_mode") or "merge").strip()
-    confirm_overwrite_existing = choose(args.confirm_overwrite_existing, cfg, "confirm_overwrite_existing")
+    plan_review_mode = get_text("plan_review_mode", "plan review mode", default="human_review_required")
+    plan_authoriser = get_text("plan_authoriser", "plan authoriser")
+    plan_authorisation_evidence = get_text("plan_authorisation_evidence", "plan authorisation evidence")
+    pre_authorised_categories = get_list("pre_authorised_categories")
+    existing_repo_mode = get_text("existing_repo_mode", "existing repository mode", default="merge")
+    confirm_overwrite_existing = get_text("confirm_overwrite_existing", "overwrite confirmation")
 
     if interactive and plan_review_mode == "pre_authorised_execution":
         if not plan_authoriser:
@@ -251,7 +285,7 @@ def build_config(args: argparse.Namespace, cfg: Dict[str, object]) -> InitConfig
     if plan_review_mode not in PLAN_MODES:
         errors.append("plan_review_mode must be human_review_required or pre_authorised_execution")
     if not validate_url(repository_url):
-        errors.append("repository_url must be a valid https/http/ssh URL or git@... form")
+        errors.append("repository_url must be an http(s) or ssh URL, or git@host:path (e.g. https://github.com/org/repo)")
 
     if plan_review_mode == "pre_authorised_execution":
         if not str(plan_authoriser or "").strip():
@@ -443,10 +477,7 @@ def collect_actions(cfg: InitConfig) -> Tuple[List[Action], List[str], List[str]
                 continue
 
             payload = build_payload(source, rel_text, cfg)
-            try:
-                existing = destination.read_bytes()
-            except OSError:
-                existing = b""
+            existing = destination.read_bytes()
 
             if payload == existing:
                 actions.append(Action(source=source, destination=destination, rel=rel_text, decision="skip_unchanged"))
@@ -568,7 +599,17 @@ def main() -> int:
         print(f"ERROR: {exc}")
         return 2
 
-    actions, manual_approvals, conflicts = collect_actions(cfg)
+    if not TEMPLATE_DIR.is_dir():
+        print(f"ERROR: template directory not found: {TEMPLATE_DIR}. Use a complete starter kit or source checkout.")
+        return 1
+    try:
+        actions, manual_approvals, conflicts = collect_actions(cfg)
+    except OSError as exc:
+        print(f"ERROR: failed to inspect project files: {exc}")
+        return 1
+    if not actions:
+        print(f"ERROR: no template files found in {TEMPLATE_DIR}. Use a complete starter kit or source checkout.")
+        return 1
     if cfg.dry_run:
         return emit_summary(cfg, actions, conflicts, manual_approvals)
 
