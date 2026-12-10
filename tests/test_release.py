@@ -555,6 +555,58 @@ class ReadinessCheckerTests(ToolingTestCase):
       self.assertEqual(payload["summary"]["overall_status"], "FAIL")
 
 
+class ReadinessCheckerOutputTests(ToolingTestCase):
+  def install(self, tmp):
+    target = Path(tmp) / "generated-project"
+    result = self.run_cmd(self.init_args(target))
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    return target
+
+  def test_text_report_has_header_progress_groups_and_result(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = self.install(tmp)
+      result = self.run_cmd([sys.executable, str(CHECK_SCRIPT), "--project-dir", str(target)])
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      for expected in ("check_project.py", "Agentic SDLC Starter Kit", "[1/5]", "[5/5]",
+                       "MANUAL VERIFICATION (5)", "PASSED CHECKS:", "RESULT: PASS",
+                       "validate_instructions.py --project-dir"):
+        self.assertIn(expected, result.stdout)
+      self.assertNotIn("required_file:AGENTS.md", result.stdout)
+
+      verbose = self.run_cmd([sys.executable, str(CHECK_SCRIPT), "--project-dir", str(target), "--verbose"])
+      self.assertIn("ok Required file: AGENTS.md", verbose.stdout)
+
+  def test_gate_language_missing_makes_readiness_fail_like_the_validator(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = self.install(tmp)
+      (target / "AGENTS.md").write_text("# Our own rules\n", encoding="utf-8")
+      result = self.run_cmd([sys.executable, str(CHECK_SCRIPT), "--project-dir", str(target)])
+      self.assertEqual(result.returncode, 1, result.stdout)
+      self.assertIn("FAILED CHECKS", result.stdout)
+      self.assertIn("Governance rules: gates.required markers", result.stdout)
+      self.assertIn("fix:", result.stdout)
+      self.assertIn("RESULT: FAIL", result.stdout)
+      validator = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target)])
+      self.assertEqual(validator.returncode, 1)
+
+  def test_json_stays_pure_with_relative_paths(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = self.install(tmp)
+      result = self.run_cmd([sys.executable, str(CHECK_SCRIPT), "--project-dir", str(target), "--output", "json"])
+      payload = json.loads(result.stdout)
+      ids = {entry["check_id"] for entry in payload["results"]}
+      self.assertIn("governance:gate_language", ids)
+      for entry in payload["results"]:
+        self.assertFalse(Path(entry["path"] or "x").is_absolute(), entry)
+
+  def test_missing_project_dir_reports_failure_clearly(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      result = self.run_cmd([sys.executable, str(CHECK_SCRIPT), "--project-dir", str(Path(tmp) / "nope")])
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("ERROR: project directory does not exist", result.stdout)
+      self.assertIn("RESULT: FAIL", result.stdout)
+
+
 class InstructionValidatorTests(ToolingTestCase):
   def test_instruction_validator_passes_initialized_project(self):
     with tempfile.TemporaryDirectory() as tmp:
