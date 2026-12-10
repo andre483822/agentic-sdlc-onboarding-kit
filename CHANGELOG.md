@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.7
+- All scripts now print a header (script name, purpose, kit version), numbered progress, and a final `RESULT:` line; `--output json` still prints only JSON.
+- `init_project.py`: per-file notes, named overwritten files, conflict guidance and `PASS WITH ACTION NEEDED`, next-step commands, accurate `target_was_nonempty`, BOM-tolerant config files, one-line argument errors.
+- `check_project.py`: failures and manual checks first, passing checks collapsed (`--verbose`), readable names and relative paths, and a governance-rule check shared with `validate_instructions.py` so the two tools agree.
+- `validate_instructions.py`: findings grouped by file, remediation points to the kit's `template/` copy.
+- `validate_metrics.py`: friendly messages for placeholder, missing, folder, invalid JSON and non-object inputs.
+- `build.py` ships `VERSION` in the ZIP; `validate.py`, `build.py` and `release_check.py` use the same output style.
+- Adopter guide: "Reading the output", checksum True/False check, CLI download, metrics example, accurate FAIL guidance.
+
 ## 1.1.6
 - Reworked `ADOPTION_KIT_GUIDE.md` for adopters: added prerequisites, checksum and extract steps (bash and PowerShell), a config-file Quick Start, and a table of where each script lives and runs.
 - Made `init_project.py` the single supported install path and warned against copying the ZIP contents by hand.
