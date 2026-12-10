@@ -117,15 +117,21 @@ Problem statement: "I need a deterministic process from version bump to tagged r
 ### Preconditions
 1. All intended changes are merged to [main](main).
 2. Local repository is clean and up to date.
-3. You have permission to push tags and create releases in GitHub.
+3. You can push to GitHub: `git ls-remote origin HEAD` succeeds without a credential error, and your account has write access.
+4. You can push tags, and the repository's Actions are enabled so the release workflow can run.
+
+Important: the release is created by the GitHub Actions workflow, not by the tag itself. The workflow only runs when a tag named `vX.Y.Z` (with the leading `v`) is **pushed**. `git push origin main` does not push tags, and a tag that exists only on your machine does nothing.
 
 ### Step-by-step release process
-1. Choose next semantic version and update release metadata.
+Replace `1.1.0` and `v1.1.0` in the examples with your version.
+
+1. Create a release branch and update release metadata.
 ```bash
-# Example: 1.1.0
+git switch main && git pull
+git switch -c release-1.1.0
 echo "1.1.0" > VERSION
 ```
-Also update [CHANGELOG.md](CHANGELOG.md) for the same version.
+Also add a `## 1.1.0` section at the top of [CHANGELOG.md](CHANGELOG.md).
 
 Expected end-result: [VERSION](VERSION) and [CHANGELOG.md](CHANGELOG.md) describe the same release.
 
@@ -139,30 +145,75 @@ python scripts/build.py
 
 Expected end-result: all checks pass and [dist/](dist/) contains `agentic-sdlc-starter-vX.Y.Z.zip` plus `.sha256`.
 
-3. Commit versioning changes on main.
+3. Commit the release metadata on the branch, push it, and open a pull request.
 ```bash
 git add VERSION CHANGELOG.md
 git commit -m "Release v1.1.0"
-git push origin main
+git push -u origin release-1.1.0
+```
+Open a PR into `main` and get it reviewed.
+
+Expected end-result: a pull request containing the release metadata (plus any documentation or code changes for this release).
+
+4. Merge the pull request, then update your local `main`.
+```bash
+git switch main && git pull
 ```
 
-Expected end-result: main contains the release metadata commit.
+Expected end-result: local `main` is exactly `origin/main` and contains the release commit.
 
-4. Create and push a matching Git tag.
+5. Run the release preflight check.
+```bash
+python scripts/release_check.py
+```
+The check is read-only. It confirms `VERSION` is `X.Y.Z`, `CHANGELOG.md` has a matching heading, you are on a clean `main` equal to `origin/main`, and the tag does not exist yet (or is wrong). If it prints `FAIL`, fix the item and run it again. Do not tag until it prints `READY`.
+
+Expected end-result: `READY. Next commands:` followed by the exact tag commands.
+
+6. Create the tag on this commit and push the tag explicitly.
 ```bash
 git tag v1.1.0
 git push origin v1.1.0
 ```
+The tag must be `v` plus the contents of `VERSION`, and it must be created on the merged `main` commit (not on a branch commit that was never merged).
 
-Expected end-result: GitHub Actions release workflow is triggered by tag push.
+Expected end-result: the push output shows `* [new tag] v1.1.0 -> v1.1.0`, and the GitHub Actions release workflow is triggered.
 
-5. Confirm GitHub release publication.
+7. Confirm GitHub release publication.
+```bash
+git ls-remote --tags origin v1.1.0
+gh run list --workflow release.yml --limit 1
+gh release view v1.1.0
+```
+Without the `gh` CLI, open the repository **Actions** tab, then **Releases**, in the browser.
+
 Release automation lives in [.github/workflows/release.yml](.github/workflows/release.yml), which:
 1. verifies `v$(cat VERSION)` equals tag name,
 2. runs validate, instruction checks, tests, and build,
 3. publishes `dist/*.zip` and `dist/*.sha256` to the GitHub Release.
 
-Expected end-result: a GitHub Release named `vX.Y.Z` exists with downloadable starter ZIP and checksum.
+Expected end-result: the workflow run succeeds and a GitHub Release named `vX.Y.Z` exists with downloadable starter ZIP and checksum.
+
+### Release troubleshooting
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Tag exists locally but no workflow run or release | The tag was never pushed (`git push origin main` does not push tags) | `git push origin vX.Y.Z`, then confirm with `git ls-remote --tags origin vX.Y.Z` |
+| Tag is named `1.1.4` and nothing happens | Missing leading `v`; the workflow listens for `v*.*.*` | Create `vX.Y.Z`; delete the wrong one with `git tag -d 1.1.4` (and `git push origin :refs/tags/1.1.4` if it was pushed) |
+| Workflow run fails at "Verify version matches tag" | The tagged commit has a different `VERSION` (tag created before the version bump was merged) | Move the tag, see below |
+| `git push` fails with 403 or "Authentication failed" | Wrong or expired GitHub credential or token, or no write access | Re-authenticate (`gh auth login`, a personal access token with `repo` scope, or SSH), then retry |
+| Workflow run fails in validate, tests or build | A check failed on the tagged commit | Fix on a branch, merge, then move the tag, see below |
+| Workflow does not appear at all | Actions are disabled, or the tag was pushed before the workflow file existed on that commit | Enable Actions in the repository settings; re-push the tag on a commit that contains the workflow |
+
+Moving a tag that was created on the wrong commit (only if no GitHub Release exists for it yet; if one does, delete it in GitHub first):
+```bash
+git tag -d vX.Y.Z
+git push origin :refs/tags/vX.Y.Z
+git switch main && git pull
+python scripts/release_check.py
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+Prefer a new patch version over moving a tag that adopters may already have downloaded.
 
 ### Download path for adopters
 Adopting teams should retrieve assets from GitHub Releases:

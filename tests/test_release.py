@@ -14,6 +14,7 @@ INIT_SCRIPT = ROOT / "scripts/init_project.py"
 CHECK_SCRIPT = ROOT / "scripts/check_project.py"
 INSTR_SCRIPT = ROOT / "scripts/validate_instructions.py"
 BUILD_SCRIPT = ROOT / "scripts/build.py"
+RELEASE_CHECK_SCRIPT = ROOT / "scripts/release_check.py"
 METRICS_SCRIPT = ROOT / "template/scripts/validate_metrics.py"
 
 
@@ -115,6 +116,87 @@ class WorkflowGuardrailTests(ToolingTestCase):
     command = "python scripts/validate_instructions.py --project-dir template"
     self.assertIn(command, validate_workflow)
     self.assertIn(command, release_workflow)
+
+
+class ReleaseCheckTests(ToolingTestCase):
+  def git(self, repo, *args):
+    result = subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                             *args], capture_output=True, text=True)
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    return result.stdout.strip()
+
+  def make_repo(self, tmp, version="1.2.3", changelog="## 1.2.3\n- change\n"):
+    origin = Path(tmp) / "origin.git"
+    repo = Path(tmp) / "repo"
+    subprocess.run(["git", "init", "--bare", "-b", "main", str(origin)], capture_output=True, check=True)
+    subprocess.run(["git", "init", "-b", "main", str(repo)], capture_output=True, check=True)
+    (repo / "VERSION").write_text(version + "\n", encoding="utf-8")
+    (repo / "CHANGELOG.md").write_text("# Changelog\n\n" + changelog, encoding="utf-8")
+    self.git(repo, "add", ".")
+    self.git(repo, "commit", "-m", "release")
+    self.git(repo, "remote", "add", "origin", str(origin))
+    self.git(repo, "push", "origin", "main")
+    return repo
+
+  def run_check(self, repo):
+    return self.run_cmd([sys.executable, str(RELEASE_CHECK_SCRIPT), "--repo-dir", str(repo)])
+
+  def test_ready_prints_tag_and_push_commands(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      result = self.run_check(self.make_repo(tmp))
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertIn("git tag v1.2.3", result.stdout)
+      self.assertIn("git push origin v1.2.3", result.stdout)
+
+  def test_missing_changelog_entry_fails(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      result = self.run_check(self.make_repo(tmp, changelog="## 1.2.2\n- old\n"))
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("no '## 1.2.3' heading", result.stdout)
+
+  def test_unpushed_head_fails(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      repo = self.make_repo(tmp)
+      (repo / "VERSION").write_text("1.2.3\n", encoding="utf-8")
+      (repo / "extra.txt").write_text("x\n", encoding="utf-8")
+      self.git(repo, "add", ".")
+      self.git(repo, "commit", "-m", "local only")
+      result = self.run_check(repo)
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("is not 'origin/main'", result.stdout)
+
+  def test_tag_on_wrong_commit_fails(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      repo = self.make_repo(tmp)
+      self.git(repo, "tag", "v1.2.3")
+      (repo / "extra.txt").write_text("x\n", encoding="utf-8")
+      self.git(repo, "add", ".")
+      self.git(repo, "commit", "-m", "later")
+      self.git(repo, "push", "origin", "main")
+      result = self.run_check(repo)
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("Local tag v1.2.3 points at", result.stdout)
+
+  def test_already_published_tag_fails(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      repo = self.make_repo(tmp)
+      self.git(repo, "tag", "v1.2.3")
+      self.git(repo, "push", "origin", "v1.2.3")
+      result = self.run_check(repo)
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("already exists on 'origin'", result.stdout)
+
+  def test_wrong_branch_and_bad_version_fail(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      repo = self.make_repo(tmp)
+      self.git(repo, "switch", "-c", "feature")
+      result = self.run_check(repo)
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("expected 'main'", result.stdout)
+      (repo / "VERSION").write_text("v1.2\n", encoding="utf-8")
+      result = self.run_check(repo)
+      self.assertEqual(result.returncode, 1)
+      self.assertIn("X.Y.Z", result.stdout)
 
 
 class InitProjectTests(ToolingTestCase):
