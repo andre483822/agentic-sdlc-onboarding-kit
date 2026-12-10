@@ -92,6 +92,16 @@ class ReleasePackagingTests(ToolingTestCase):
       self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
       self.assertGreater(json.loads(result.stdout)["planned_changes"]["create"], 0)
 
+  def test_maintainer_scripts_show_header_progress_and_result(self):
+    result = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    for expected in ("build.py", "[1/3]", "[2/3]", "[3/3]", "SHA-256:", "RESULT: PASS"):
+      self.assertIn(expected, result.stdout)
+    result = self.run_cmd([sys.executable, str(ROOT / "scripts/validate.py")])
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    for expected in ("validate.py", "[1/4]", "[4/4]", "PASS: required files", "RESULT: PASS"):
+      self.assertIn(expected, result.stdout)
+
   def test_build_is_deterministic(self):
     first = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
     self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
@@ -149,12 +159,15 @@ class ReleaseCheckTests(ToolingTestCase):
       self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
       self.assertIn("git tag v1.2.3", result.stdout)
       self.assertIn("git push origin v1.2.3", result.stdout)
+      self.assertIn("release_check.py", result.stdout)
+      self.assertIn("RESULT: READY", result.stdout)
 
   def test_missing_changelog_entry_fails(self):
     with tempfile.TemporaryDirectory() as tmp:
       result = self.run_check(self.make_repo(tmp, changelog="## 1.2.2\n- old\n"))
       self.assertEqual(result.returncode, 1)
       self.assertIn("no '## 1.2.3' heading", result.stdout)
+      self.assertIn("RESULT: NOT READY", result.stdout)
 
   def test_unpushed_head_fails(self):
     with tempfile.TemporaryDirectory() as tmp:

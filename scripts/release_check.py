@@ -87,15 +87,24 @@ def main():
   parser.add_argument("--remote", default="origin", help="Remote name (default: origin).")
   args = parser.parse_args()
 
-  tag, problems, notes = check(Path(args.repo_dir).resolve(), args.branch, args.remote)
+  repo = Path(args.repo_dir).resolve()
+  rule = "=" * 68
+  print(rule)
+  print(f" Agentic SDLC Starter Kit | release_check.py")
+  print(" Read-only preflight before tagging a release")
+  print(f" Repository: {repo}  (branch {args.branch}, remote {args.remote})")
+  print(rule)
+  print("Checking VERSION, CHANGELOG, branch, remote and tag state ...")
+  tag, problems, notes = check(repo, args.branch, args.remote)
   for note in notes:
     print(f"INFO  {note}")
   for problem in problems:
     print(f"FAIL  {problem}")
   if problems:
-    print("\nNot ready to release. Fix the items above and run this check again.")
+    print(f"\nRESULT: NOT READY - {len(problems)} problem(s). Fix the items above and run this check again.")
     return 1
-  print(f"\nREADY. Next commands:\n  git tag {tag}\n  git push {args.remote} {tag}")
+  print(f"\nRESULT: READY - nothing blocks tagging {tag}.")
+  print(f"READY. Next commands:\n  git tag {tag}\n  git push {args.remote} {tag}")
   print(f"Then verify:\n  git ls-remote --tags {args.remote} {tag}\n  gh run list --workflow release.yml --limit 1\n  gh release view {tag}")
   return 0
 
