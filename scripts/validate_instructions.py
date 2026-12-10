@@ -15,6 +15,55 @@ ERROR = "error"
 WARNING = "warning"
 ONBOARDING_WARNING_RULES = {"workflow.unresolved_source_of_truth", "placeholders.todo"}
 
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_NAME = "validate_instructions.py"
+SCRIPT_PURPOSE = "Check that governance instructions are consistent across files"
+
+
+def kit_version() -> str:
+    """Kit version from the VERSION file shipped next to scripts/, or 'dev' when absent."""
+    try:
+        return (ROOT / "VERSION").read_text(encoding="utf-8").strip() or "dev"
+    except OSError:
+        return "dev"
+
+
+class Log:
+    """Progress output for people. Silent in JSON mode so stdout stays valid JSON."""
+
+    def __init__(self, enabled: bool) -> None:
+        self.enabled = enabled
+        self.total_steps = 4
+        self.steps_done = 0
+
+    def line(self, message: str = "") -> None:
+        if self.enabled:
+            print(message, flush=True)
+
+    def banner(self, project_dir: Path, strict: bool) -> None:
+        rule = "=" * 68
+        self.line(rule)
+        self.line(f" Agentic SDLC Starter Kit {kit_version()} | {SCRIPT_NAME}")
+        self.line(f" {SCRIPT_PURPOSE}")
+        self.line(f" Project: {project_dir}")
+        self.line(f" Placeholders: {'strict (TODO is an error)' if strict else 'lenient (TODO is a note)'}")
+        self.line(rule)
+
+    def progress(self, message: str) -> None:
+        self.steps_done += 1
+        self.line(f"[{self.steps_done}/{self.total_steps}] {message}")
+
+
+class FriendlyArgumentParser(argparse.ArgumentParser):
+    """Report argument mistakes in one clear line instead of dumping the full usage text."""
+
+    def error(self, message: str) -> None:
+        sys.stderr.write(
+            f"ERROR: {message}\n"
+            f"Run 'python scripts/{SCRIPT_NAME} --help' to see every option and its valid values.\n"
+        )
+        raise SystemExit(2)
+
 
 @dataclass
 class Finding:
@@ -35,7 +84,7 @@ class Finding:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Validate instruction consistency invariants")
+    parser = FriendlyArgumentParser(description="Validate instruction consistency invariants")
     parser.add_argument("--project-dir", default="template", help="Project root to validate")
     parser.add_argument("--output", choices=["text", "json"], default="text")
     parser.add_argument(
@@ -88,7 +137,8 @@ def check_contains(
             ERROR,
             path,
             "missing required policy markers: " + ", ".join(missing),
-            remediation,
+            f"{remediation}. Copy the missing wording from the kit's template/{path} "
+            "(merge mode keeps your existing file instead of the kit's)",
         )
 
 
@@ -162,8 +212,9 @@ def check_placeholders(
     )
 
 
-def validate(project_root: Path, strict_placeholders: bool) -> List[Finding]:
+def validate(project_root: Path, strict_placeholders: bool, progress=None) -> List[Finding]:
     findings: List[Finding] = []
+    notify = progress or (lambda message: None)
 
     files: Dict[str, str] = {}
     required_paths = [
@@ -182,6 +233,7 @@ def validate(project_root: Path, strict_placeholders: bool) -> List[Finding]:
         "docs/templates/ticket-comments.md",
     ]
 
+    notify(f"Reading {len(required_paths)} required instruction files ...")
     for rel in required_paths:
         rel_path = Path(rel)
         content = read_required(project_root / rel_path, findings, "required")
@@ -190,6 +242,7 @@ def validate(project_root: Path, strict_placeholders: bool) -> List[Finding]:
     if any(finding.severity == ERROR and finding.rule_id.endswith("missing_file") for finding in findings):
         return findings
 
+    notify("Checking policy wording in AGENTS.md, role prompts and templates ...")
     agents = files["AGENTS.md"]
     planning = files["docs/implementation-planning-policy.md"]
     workflow = files["docs/agent-governance/workflow-map.yaml"]
@@ -306,6 +359,7 @@ def validate(project_root: Path, strict_placeholders: bool) -> List[Finding]:
         "preserve ticket comment templates for review and deviation controls",
     )
 
+    notify("Checking file references and the workflow map ...")
     check_referenced_files(project_root, files, findings)
 
     human_only = section_items(workflow, "human_only")
@@ -366,6 +420,7 @@ def validate(project_root: Path, strict_placeholders: bool) -> List[Finding]:
             "set source_of_truth to jira, github, or tickets for a configured project",
         )
 
+    notify("Checking for unresolved TODO placeholders ...")
     placeholder_files = [
         "AGENTS.md",
         ".github/copilot-instructions.md",
@@ -393,33 +448,63 @@ def summarize(findings: List[Finding]) -> Dict[str, int | str]:
     }
 
 
-def print_text(summary: Dict[str, int | str], findings: List[Finding]) -> None:
+def print_text(
+    summary: Dict[str, int | str], findings: List[Finding], project_root: Path, strict: bool, log: Log
+) -> None:
+    errors = [f for f in findings if f.severity == ERROR]
+    notes = [f for f in findings if f.severity != ERROR]
+
+    log.line()
+    if errors:
+        print(f"ERRORS ({len(errors)}) - these break the governance rules; fix them first")
+        by_path: Dict[str, List[Finding]] = {}
+        for finding in errors:
+            by_path.setdefault(finding.path, []).append(finding)
+        for path, items in by_path.items():
+            print(f"  {path}")
+            for finding in items:
+                print(f"    x [{finding.rule_id}] {finding.message}")
+                print(f"      fix: {finding.remediation}")
+        print()
+    if notes:
+        label = "ONBOARDING NOTES" if all(f.rule_id in ONBOARDING_WARNING_RULES for f in notes) else "WARNINGS"
+        print(f"{label} ({len(notes)}) - advisory; resolve before agents are enabled")
+        for finding in notes:
+            print(f"    - [{finding.rule_id}] {finding.path}: {finding.message}")
+            print(f"      fix: {finding.remediation}")
+        print()
+
     print(f"Status: {summary['status']}")
     print(f"Errors: {summary['error_count']}  Warnings: {summary['warning_count']}")
-    if summary["status"] == "PASS" and summary["warning_count"]:
-        print(
-            "Note: warnings in PASS mode are advisory. For template baselines, onboarding placeholders "
-            "are expected and should be resolved after kit installation in a target project."
-        )
-    for finding in findings:
-        label = finding.severity.upper()
-        if finding.severity == WARNING and finding.rule_id in ONBOARDING_WARNING_RULES:
-            label = "ONBOARDING_NOTE"
-        print(
-            f"{label} {finding.rule_id} [{finding.path}]: {finding.message}\n"
-            f"  remediation: {finding.remediation}"
-        )
+    if errors:
+        print(f"RESULT: FAIL - {len(errors)} error(s). Fix the items above, then run this check again.")
+    else:
+        print("RESULT: PASS - governance instructions are consistent.")
+        if notes:
+            print(
+                f"  {len(notes)} note(s) remain about TODO placeholders. Resolve them, then run again with "
+                "--strict-placeholders to make them errors."
+            )
+        print("Next steps:")
+        print(f'  1. python scripts/check_project.py --project-dir "{project_root}"')
+        print("  2. Continue with docs/onboarding/ in the project.")
 
 
 def main() -> int:
     args = parse_args()
+    log = Log(enabled=args.output == "text")
     project_root = Path(args.project_dir).resolve()
+    log.banner(project_root, bool(args.strict_placeholders))
     if not project_root.is_dir():
-        print("ERROR: project directory does not exist")
+        print(f"ERROR: project directory does not exist: {project_root}")
+        log.line()
+        log.line("RESULT: FAIL - nothing was checked. Pass the installed project folder with --project-dir.")
         return 2
 
-    findings = validate(project_root, strict_placeholders=bool(args.strict_placeholders))
+    findings = validate(project_root, strict_placeholders=bool(args.strict_placeholders), progress=log.progress)
     summary = summarize(findings)
+    if any(f.rule_id.endswith("missing_file") for f in findings):
+        log.line("      stopped early: required files are missing, so the remaining checks were skipped")
 
     payload = {
         "summary": summary,
@@ -429,7 +514,7 @@ def main() -> int:
     if args.output == "json":
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
-        print_text(summary, findings)
+        print_text(summary, findings, project_root, bool(args.strict_placeholders), log)
 
     return 1 if summary["status"] == "FAIL" else 0
 
