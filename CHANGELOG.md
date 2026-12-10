@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0
+- Added onboarding tooling scripts for project initialization, readiness assessment, and instruction consistency validation.
+- Implemented safe existing-repository adoption behavior in initializer: merge-by-default, dry-run conflict reporting, and explicit confirmation requirement for destructive overwrite mode.
+- Expanded automated test coverage across initialization, readiness PASS/FAIL/MANUAL_VERIFICATION states, instruction consistency checks, metrics validation edge cases, packaging determinism, and workflow guardrails.
+- Updated validation and release workflows to run instruction consistency checks before build and publication.
+- Extended maintainer validation to include v1.1 tooling checks and instruction validation.
+- Split guide documentation by audience and scope:
+	- Maintainer guide in REPOSITORY_GUIDE.md.
+	- Adopter guide in template/ADOPTION_KIT_GUIDE.md.
+- Added explicit release and distribution documentation for version bump, tag push, release workflow trigger, and GitHub asset download path.
+- Added project handover, ticket-linked design and implementation plan artefacts for V11-001.
+- Added and validated implementation metrics record for V11-001 in metrics/V11-001-implementation-metrics.json.
+
 ## 1.0.0
 - Consolidated Team Leader Quick Start, Technical Implementation Guide and repository starter templates.
 - Added ticket/branch gates, agent-led refinement with human approval, design and plan controls, scope-change governance, metrics and reusable learning.

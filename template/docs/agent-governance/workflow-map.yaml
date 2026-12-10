@@ -1,5 +1,5 @@
-# Proposed logical mapping; adapt to actual Jira/GitHub statuses and permissions.
-source_of_truth: "TODO: jira|github"
+# Proposed logical mapping; adapt to actual Jira/GitHub/local ticket statuses and permissions.
+source_of_truth: "TODO: jira|github|tickets"
 statuses:
   backlog: "To Do"
   refinement: "In Refinement"
