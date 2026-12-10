@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2
+- Added local tickets tracker support (`tickets`) across project initialization, readiness checks, and governance workflow mapping.
+- Improved instruction validation messaging by classifying expected template placeholders as onboarding notes in non-strict mode.
+- Extended adopter and governance documentation to cover local ticket-file workflows when Jira/GitHub Issues are not approved or available.
+- Expanded automated test coverage for tickets tracker variants, local tickets folder bootstrapping, and related validation paths.
+- Added maintainer guidance for tracker selection and local ticket filename conventions under `tickets/`.
+
 ## 1.1.0
 - Added onboarding tooling scripts for project initialization, readiness assessment, and instruction consistency validation.
 - Implemented safe existing-repository adoption behavior in initializer: merge-by-default, dry-run conflict reporting, and explicit confirmation requirement for destructive overwrite mode.
