@@ -428,6 +428,95 @@ class InitProjectTests(ToolingTestCase):
       self.assertGreaterEqual(data["planned_changes"]["overwrite"], 1)
 
 
+class InitProjectOutputTests(ToolingTestCase):
+  def text_args(self, target, *extra):
+    args = self.init_args(target)
+    index = args.index("--output")
+    del args[index:index + 2]
+    return args + list(extra)
+
+  def test_text_mode_shows_header_progress_and_result(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      result = self.run_cmd(self.text_args(target, "--dry-run"))
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      for expected in ("Agentic SDLC Starter Kit", "init_project.py", "Mode: DRY RUN",
+                       "[1/4]", "[2/4]", "[3/4]", "[4/4]", "RESULT: PASS", "without --dry-run"):
+        self.assertIn(expected, result.stdout)
+      self.assertFalse(target.exists())
+
+      result = self.run_cmd(self.text_args(target))
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertIn("Mode: APPLY", result.stdout)
+      self.assertIn("RESULT: PASS", result.stdout)
+      self.assertIn("check_project.py --project-dir", result.stdout)
+      self.assertIn("validate_instructions.py --project-dir", result.stdout)
+
+  def test_json_mode_stays_pure_json(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      result = self.run_cmd(self.init_args(Path(tmp) / "project") + ["--dry-run"])
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertTrue(result.stdout.lstrip().startswith("{"))
+      json.loads(result.stdout)
+
+  def test_text_mode_failure_shows_result_fail(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      args = self.text_args(Path(tmp) / "project", "--repository-url", "not-a-url")
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("ERROR: repository_url must be", result.stdout)
+      self.assertIn("RESULT: FAIL", result.stdout)
+
+  def test_target_was_nonempty_describes_state_before_writing(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      data = json.loads(self.run_cmd(self.init_args(target)).stdout)
+      self.assertFalse(data["target_was_nonempty"])
+      data = json.loads(self.run_cmd(self.init_args(target)).stdout)
+      self.assertTrue(data["target_was_nonempty"])
+
+  def test_overwrite_names_the_files_it_replaces(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "existing"
+      target.mkdir()
+      (target / "AGENTS.md").write_text("OLD\n", encoding="utf-8")
+      args = self.init_args(target) + ["--existing-repo-mode", "overwrite",
+                                       "--confirm-overwrite-existing", "OVERWRITE_EXISTING_FILES", "--dry-run"]
+      data = json.loads(self.run_cmd(args).stdout)
+      self.assertEqual(data["overwritten"], ["AGENTS.md"])
+      self.assertEqual((target / "AGENTS.md").read_text(encoding="utf-8"), "OLD\n")
+
+  def test_merge_text_output_explains_conflicts(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "existing"
+      target.mkdir()
+      (target / "AGENTS.md").write_text("KEEP\n", encoding="utf-8")
+      result = self.run_cmd(self.text_args(target, "--dry-run"))
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertIn("would be kept unchanged", result.stdout)
+      self.assertIn("Merge the kit content into these files by hand", result.stdout)
+
+  def test_config_with_bom_is_accepted(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      config = Path(tmp) / "config.json"
+      config.write_text(json.dumps({"tracker": "github"}), encoding="utf-8-sig")
+      result = self.run_cmd(self.init_args(target, tracker="jira") + ["--config", str(config), "--dry-run"])
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+  def test_missing_config_file_and_bad_choice_are_short_and_clear(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      result = self.run_cmd(self.init_args(target) + ["--config", str(Path(tmp) / "nope.json")])
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("config file not found", result.stdout)
+      result = self.run_cmd(self.init_args(target, tracker="bitbucket"))
+      self.assertEqual(result.returncode, 2)
+      self.assertLessEqual(len(result.stderr.strip().splitlines()), 3)
+      self.assertIn("invalid choice", result.stderr)
+      self.assertIn("--help", result.stderr)
+
+
 class ReadinessCheckerTests(ToolingTestCase):
   def test_readiness_pass_and_manual_distinction(self):
     with tempfile.TemporaryDirectory() as tmp:

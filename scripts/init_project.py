@@ -24,6 +24,50 @@ PLAN_MODES = {"human_review_required", "pre_authorised_execution"}
 EXISTING_REPO_MODES = {"merge", "overwrite"}
 OVERWRITE_CONFIRM_TOKEN = "OVERWRITE_EXISTING_FILES"
 
+SCRIPT_NAME = "init_project.py"
+SCRIPT_PURPOSE = "Install the Agentic SDLC starter kit into a target repository"
+
+
+def kit_version() -> str:
+    """Kit version from the VERSION file shipped next to scripts/, or 'dev' when absent."""
+    try:
+        return (ROOT / "VERSION").read_text(encoding="utf-8").strip() or "dev"
+    except OSError:
+        return "dev"
+
+
+class Log:
+    """Progress output for people. Silent in JSON mode so stdout stays valid JSON."""
+
+    def __init__(self, enabled: bool) -> None:
+        self.enabled = enabled
+
+    def line(self, message: str = "") -> None:
+        if self.enabled:
+            print(message, flush=True)
+
+    def banner(self, mode_text: str) -> None:
+        rule = "=" * 68
+        self.line(rule)
+        self.line(f" Agentic SDLC Starter Kit {kit_version()} | {SCRIPT_NAME}")
+        self.line(f" {SCRIPT_PURPOSE}")
+        self.line(f" Mode: {mode_text}")
+        self.line(rule)
+
+    def step(self, number: int, total: int, message: str) -> None:
+        self.line(f"[{number}/{total}] {message}")
+
+
+class FriendlyArgumentParser(argparse.ArgumentParser):
+    """Report argument mistakes in one clear line instead of dumping the full usage text."""
+
+    def error(self, message: str) -> None:
+        sys.stderr.write(
+            f"ERROR: {message}\n"
+            f"Run 'python scripts/{SCRIPT_NAME} --help' to see every option and its valid values.\n"
+        )
+        raise SystemExit(2)
+
 
 @dataclass
 class InitConfig:
@@ -56,7 +100,7 @@ class InitConfig:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
+    parser = FriendlyArgumentParser(
         description="Initialize a project from template/ safely",
         epilog="Required values may be supplied on the command line, in --config, or via --interactive. "
         "Command-line values take precedence over config values.",
@@ -109,9 +153,12 @@ def load_config(path: str | None) -> Dict[str, object]:
         return {}
     config_path = Path(path).resolve()
     try:
-        raw = config_path.read_text(encoding="utf-8")
+        # utf-8-sig accepts files saved with or without a BOM (PowerShell 5.1 and Notepad add one).
+        raw = config_path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError as exc:
+        raise ValueError(f"config file not found: {config_path}. Check the path given to --config.") from exc
     except OSError as exc:
-        raise ValueError(f"cannot read config file: {exc}") from exc
+        raise ValueError(f"cannot read config file {config_path}: {exc}") from exc
     try:
         data = json.loads(raw)
     except ValueError as exc:
@@ -196,7 +243,10 @@ def target_has_contents(target: Path) -> bool:
 
 def require_str(name: str, value: str | None, errors: List[str]) -> str:
     if not value or not value.strip():
-        errors.append(f"missing required input: {name} (provide a non-empty --{name.replace('_', '-')})")
+        errors.append(
+            f"missing required input: {name} "
+            f"(provide a non-empty --{name.replace('_', '-')} or set \"{name}\" in the --config file)"
+        )
         return ""
     return value.strip()
 
@@ -537,13 +587,20 @@ def summarize_actions(actions: List[Action]) -> Dict[str, int]:
     return counts
 
 
-def emit_summary(cfg: InitConfig, actions: List[Action], conflicts: List[str], manual_approvals: List[str]) -> int:
+def emit_summary(
+    cfg: InitConfig,
+    actions: List[Action],
+    conflicts: List[str],
+    manual_approvals: List[str],
+    target_was_nonempty: bool,
+    log: Log,
+) -> int:
     counts = summarize_actions(actions)
-    nonempty_target = target_has_contents(cfg.target_dir)
+    overwritten = [action.rel for action in actions if action.decision == "overwrite"]
     summary = {
         "status": "DRY_RUN" if cfg.dry_run else "CREATED",
         "target_dir": str(cfg.target_dir),
-        "target_was_nonempty": nonempty_target,
+        "target_was_nonempty": target_was_nonempty,
         "existing_repo_mode": cfg.existing_repo_mode,
         "project_name": cfg.project_name,
         "tracker": cfg.tracker,
@@ -555,6 +612,7 @@ def emit_summary(cfg: InitConfig, actions: List[Action], conflicts: List[str], m
         "planned_changes": counts,
         "conflict_count": len(conflicts),
         "conflicts": conflicts,
+        "overwritten": overwritten,
         "outstanding_manual_approvals": manual_approvals,
     }
     if cfg.tracker == "tickets":
@@ -564,6 +622,8 @@ def emit_summary(cfg: InitConfig, actions: List[Action], conflicts: List[str], m
         print(json.dumps(summary, indent=2, sort_keys=True))
         return 0
 
+    verb = "would be" if cfg.dry_run else "were"
+    log.step(4, 4, "Summary")
     print(f"Status: {summary['status']}")
     print(f"Target directory: {summary['target_dir']}")
     print(f"Project: {summary['project_name']}")
@@ -574,52 +634,103 @@ def emit_summary(cfg: InitConfig, actions: List[Action], conflicts: List[str], m
     print(f"Protected branch: {summary['protected_branch']}")
     print(f"Plan review mode: {summary['plan_review_mode']}")
     print(f"Existing repository mode: {summary['existing_repo_mode']}")
-    print("Planned file operations:")
+    print(f"File operations ({'preview' if cfg.dry_run else 'done'}):")
     print(f"- create: {counts['create']}")
     print(f"- overwrite: {counts['overwrite']}")
-    print(f"- skip_conflict: {counts['skip_conflict']}")
-    print(f"- skip_unchanged: {counts['skip_unchanged']}")
-    print(f"Conflict count: {len(conflicts)}")
+    print(f"- skip_conflict: {counts['skip_conflict']} (existing file kept)")
+    print(f"- skip_unchanged: {counts['skip_unchanged']} (already identical)")
+    if overwritten:
+        print(f"Existing files that {verb} overwritten:")
+        for rel in overwritten:
+            print(f"- {rel}")
     if conflicts:
-        print("Conflicts (existing files were preserved):")
+        print(f"Conflicts: {len(conflicts)} existing file(s) {verb} kept unchanged (merge mode):")
         for rel in conflicts:
             print(f"- {rel}")
-    print("Outstanding manual approvals:")
+        print(f"  The kit's version of each file is in {TEMPLATE_DIR}.")
+        print("  Merge the kit content into these files by hand. AGENTS.md and the PR/MR template must")
+        print("  keep the kit's gate rules, or validate_instructions.py will report errors.")
+        print("  To replace them instead (needs human approval), see Use Case 3 in ADOPTION_KIT_GUIDE.md.")
+    print("Outstanding manual approvals (cannot be done by this script):")
     for item in manual_approvals:
         print(f"- {item}")
+
+    print()
+    attention = (
+        f" WITH ACTION NEEDED - {len(conflicts)} conflicting file(s) must be merged by hand (see Conflicts above)."
+        if conflicts
+        else ""
+    )
+    if cfg.dry_run:
+        print(f"RESULT: PASS{attention or ' -'} dry run complete, no files were written.")
+        print("Next step: run the same command again without --dry-run to apply these changes.")
+    else:
+        changed = counts["create"] + counts["overwrite"]
+        print(f"RESULT: PASS{attention or ' -'} {changed} file(s) written to {cfg.target_dir}.")
+        print("Next steps (run from the kit folder):")
+        print(f'  1. python scripts/check_project.py --project-dir "{cfg.target_dir}"')
+        print(f'  2. python scripts/validate_instructions.py --project-dir "{cfg.target_dir}"')
+        print("  3. Open docs/onboarding/01-prerequisites.md in the target repository and continue from there.")
     return 0
 
 
 def main() -> int:
     args = parse_args()
+    log = Log(enabled=args.output == "text")
+    log.banner("DRY RUN (no files will be written)" if args.dry_run else "APPLY (files will be written)")
+
+    log.step(1, 4, "Checking inputs ...")
     try:
         cfg_data = load_config(args.config)
         cfg = build_config(args, cfg_data)
     except ValueError as exc:
-        print(f"ERROR: {exc}")
+        for message in str(exc).splitlines():
+            print(f"ERROR: {message}")
+        log.line()
+        log.line("RESULT: FAIL - inputs are invalid. Fix the errors above and run the command again.")
+        log.line(f"Tip: python scripts/{SCRIPT_NAME} --help lists every option and its valid values.")
         return 2
+    log.line(f"      OK: project '{cfg.project_name}', tracker {cfg.tracker}, code host {cfg.code_host}")
 
     if not TEMPLATE_DIR.is_dir():
         print(f"ERROR: template directory not found: {TEMPLATE_DIR}. Use a complete starter kit or source checkout.")
+        log.line("RESULT: FAIL - the kit folder is incomplete. Download and extract the release ZIP again.")
         return 1
+    log.step(2, 4, f"Scanning the kit template against {cfg.target_dir} ...")
     try:
+        target_was_nonempty = target_has_contents(cfg.target_dir)
         actions, manual_approvals, conflicts = collect_actions(cfg)
     except OSError as exc:
         print(f"ERROR: failed to inspect project files: {exc}")
+        log.line("RESULT: FAIL - could not read the target folder. Check that it exists and you can read it.")
         return 1
     if not actions:
         print(f"ERROR: no template files found in {TEMPLATE_DIR}. Use a complete starter kit or source checkout.")
+        log.line("RESULT: FAIL - the kit template is empty. Download and extract the release ZIP again.")
         return 1
+    counts = summarize_actions(actions)
+    log.line(
+        f"      {len(actions)} template files: {counts['create']} new, {counts['skip_unchanged']} identical, "
+        f"{counts['overwrite']} to overwrite, {counts['skip_conflict']} conflicts"
+    )
+
     if cfg.dry_run:
-        return emit_summary(cfg, actions, conflicts, manual_approvals)
+        log.step(3, 4, "Skipping writes (dry run)")
+    else:
+        log.step(3, 4, "Writing files ...")
+        for action in actions:
+            if action.decision in {"overwrite", "skip_conflict"}:
+                label = "overwriting" if action.decision == "overwrite" else "kept existing"
+                log.line(f"      {label}: {action.rel}")
+        try:
+            apply_actions(cfg, actions)
+        except OSError as exc:
+            print(f"ERROR: failed to initialize project: {exc}")
+            log.line("RESULT: FAIL - writing stopped part-way. Review the target folder (git status) before retrying.")
+            return 1
+        log.line(f"      wrote {counts['create'] + counts['overwrite']} file(s)")
 
-    try:
-        apply_actions(cfg, actions)
-    except OSError as exc:
-        print(f"ERROR: failed to initialize project: {exc}")
-        return 1
-
-    return emit_summary(cfg, actions, conflicts, manual_approvals)
+    return emit_summary(cfg, actions, conflicts, manual_approvals, target_was_nonempty, log)
 
 
 if __name__ == "__main__":
