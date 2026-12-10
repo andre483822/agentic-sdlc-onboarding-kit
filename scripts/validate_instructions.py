@@ -137,8 +137,8 @@ def check_contains(
             ERROR,
             path,
             "missing required policy markers: " + ", ".join(missing),
-            f"{remediation}. Copy the missing wording from the kit's template/{path} "
-            "(merge mode keeps your existing file instead of the kit's)",
+            f"add the missing wording to {path}: copy it from the kit's template/{path} "
+            f"(a merge keeps your existing file, so the kit's wording is not in it). Then: {remediation}",
         )
 
 

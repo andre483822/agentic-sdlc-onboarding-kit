@@ -268,7 +268,7 @@ python scripts/validate_metrics.py docs/examples/DEMO-123-metrics.json
 ```
 Expected end-result: `RESULT: PASS`.
 
-2. Validate your own record. `<TICKET-ID>` is a placeholder; use your real ticket id (for example `PROJ-123`). Start from `docs/templates/task-metrics.json` and save the record as `docs/agent-metrics/PROJ-123.json`:
+2. Validate your own record. `<TICKET-ID>` is a placeholder; use your real ticket id (for example `PROJ-123`). Start from `docs/templates/task-metrics.json` and replace every `REPLACE-ME` value, and save the record as `docs/agent-metrics/PROJ-123.json` (the validator rejects records that still contain `REPLACE-ME`):
 ```bash
 python scripts/validate_metrics.py docs/agent-metrics/PROJ-123.json
 ```

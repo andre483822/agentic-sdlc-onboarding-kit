@@ -29,6 +29,8 @@ def validate(data):
         if not data.get('plan_approval_reference'):
             errors.append('plan review/authorisation evidence required after start')
     if not isinstance(data.get('approved_plan_deviations',[]),list): errors.append('approved_plan_deviations must be a list')
+    for k,v in data.items():
+        if v=='REPLACE-ME' or (isinstance(v,list) and 'REPLACE-ME' in v): errors.append(k+' still contains the REPLACE-ME placeholder; enter the real value')
     if isinstance(data.get('design_questions'),list):
         for i,q in enumerate(data['design_questions']):
             if not isinstance(q,dict) or not q.get('question'): errors.append('design_questions[%d] missing question'%i)
@@ -99,7 +101,6 @@ def main():
         print('RESULT: FAIL - ' + str(len(errors)) + ' problem(s) in ' + arg + '.')
         print('Tip: ' + SCHEMA_HINT)
         return 1
-    print('PASS: task metrics structural checks')
     print('RESULT: PASS - ' + arg + ' is a valid task metrics record.')
     return 0
 if __name__=='__main__':sys.exit(main())

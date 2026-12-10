@@ -405,9 +405,26 @@ GROUP_LABELS = {
 }
 
 
+RULE_LABELS = {
+    "gates.required_markers": "AGENTS.md gate rules",
+    "role.developer_gates": "developer role gate rules",
+    "planning.required_constraints": "implementation planning policy",
+    "copilot.required_constraints": "copilot instructions",
+    "template.pr_required_fields": "pull request template fields",
+    "template.mr_required_fields": "merge request template fields",
+    "comments.required_markers": "ticket comment templates",
+    "workflow.human_only_gates": "workflow map human-only transitions",
+    "workflow.agent_scope_violation": "workflow map agent permissions",
+    "workflow.preconditions": "workflow map preconditions",
+    "references.existing_path": "referenced file exists",
+}
+
+
 def friendly_name(check_id: str) -> str:
     """Readable label for a machine check id; the id itself is unchanged in JSON output."""
     group, _, detail = check_id.partition(":")
+    if group == "governance" and detail in RULE_LABELS:
+        return f"Governance rules: {RULE_LABELS[detail]}"
     label = GROUP_LABELS.get(group, group.replace("_", " ").capitalize())
     detail = detail.replace("_", " ")
     return f"{label}: {detail}" if detail else label
@@ -504,8 +521,9 @@ def print_text(
             "PASS does not cover platform settings."
         )
         print("Next steps:")
-        print(f'  1. python scripts/validate_instructions.py --project-dir "{project_dir}"')
-        print("  2. Confirm the manual verifications above, then run docs/onboarding/04-smoke-test.md.")
+        print("  1. Confirm the manual verifications above on your platform.")
+        print("  2. Run the onboarding smoke test: docs/onboarding/04-smoke-test.md.")
+        print("  (This report already includes the governance-rule checks of validate_instructions.py.)")
 
 
 def main() -> int:

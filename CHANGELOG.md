@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.8
+- `init_project.py`: the RESULT line is now one clear sentence, including when conflicting files need a manual merge.
+- `check_project.py`: readable names for governance rule failures; next steps no longer point back and forth between the two checkers.
+- `validate_instructions.py`: clearer remediation that says to copy the missing wording from the kit's `template/` copy.
+- `validate_metrics.py`: rejects records that still contain `REPLACE-ME` placeholders; removed the duplicate `PASS:` line.
+- `build.py`: text files in the ZIP use Unix line endings, so Windows and Linux builds produce the same archive.
+- Adopter guide: note about replacing `REPLACE-ME` values before validating a metrics record.
+
 ## 1.1.7
 - All scripts now print a header (script name, purpose, kit version), numbered progress, and a final `RESULT:` line; `--output json` still prints only JSON.
 - `init_project.py`: per-file notes, named overwritten files, conflict guidance and `PASS WITH ACTION NEEDED`, next-step commands, accurate `target_was_nonempty`, BOM-tolerant config files, one-line argument errors.
