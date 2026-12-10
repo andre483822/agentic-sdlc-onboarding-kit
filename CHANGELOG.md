@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.6
+- Reworked `ADOPTION_KIT_GUIDE.md` for adopters: added prerequisites, checksum and extract steps (bash and PowerShell), a config-file Quick Start, and a table of where each script lives and runs.
+- Made `init_project.py` the single supported install path and warned against copying the ZIP contents by hand.
+- Removed stale references (version in title, "Session 2", reading maintainer docs first) and OS-specific `/tmp` examples.
+- Added an overwrite dry-run step, a clean-working-tree precondition, and guidance for acting on FAIL and MANUAL_VERIFICATION results.
+
 ## 1.1.5
 - Rewrote the release workflow in `REPOSITORY_GUIDE.md`: release branch and PR, merge, preflight, explicit tag push, and publication checks.
 - Documented that `git push origin main` does not push tags and that the release workflow only runs for a pushed `vX.Y.Z` tag.

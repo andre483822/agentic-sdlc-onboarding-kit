@@ -1,21 +1,94 @@
-# Agentic SDLC | Unified Repository Starter Kit (v1.0)
+# Agentic SDLC | Unified Repository Starter Kit
 
-This folder is the implementation asset set intended to be merged into an adopting repository. If you also have the maintainer repository docs, read them first; otherwise begin with `docs/onboarding/01-prerequisites.md` and the remaining onboarding steps in order.
+This guide is for adopting engineering teams installing the starter kit into an application repository. Everything you need is in the downloaded kit ZIP. For maintainer and release operations on the source repository, see `REPOSITORY_GUIDE.md` in the source repository (it is not part of the ZIP).
 
-## Audience and scope
-This guide is for adopting engineering teams integrating the starter kit into an application repository.
+Note: `init_project.py` copies this guide into your repository. In your repository, only `scripts/validate_metrics.py` exists. `init_project.py`, `check_project.py` and `validate_instructions.py` stay in the extracted kit folder, so run them from there (see "Where each script lives and runs").
 
-For maintainer and release operations on the source repository, use `REPOSITORY_GUIDE.md` at repository root.
+## Prerequisites
+- Python 3 (the kit is tested with Python 3.12). No third-party packages are needed.
+- Git, and an existing target directory or a new directory whose parent exists.
+- The values you will record: project name, tracker, code host, repository URL, protected branch, approved tool/model, data classification, build/test commands, and named human approver, reviewer and security contact.
 
 ## Getting the starter kit
 Download the starter kit from the repository GitHub Releases page.
 1. Select the required release tag (for example `v1.1.0`).
-2. Download `agentic-sdlc-starter-vX.Y.Z.zip` and its `.sha256` checksum.
-3. Verify checksum integrity before merging kit files into your project repository.
+2. Download `agentic-sdlc-starter-vX.Y.Z.zip` and `agentic-sdlc-starter-vX.Y.Z.zip.sha256` into the same folder.
+3. Verify the checksum. The `.sha256` file contains the expected hash; the two values must match.
+```bash
+# Linux / macOS / Git Bash
+sha256sum -c agentic-sdlc-starter-vX.Y.Z.zip.sha256
+```
+```powershell
+# Windows PowerShell
+(Get-FileHash .\agentic-sdlc-starter-vX.Y.Z.zip -Algorithm SHA256).Hash.ToLower()
+Get-Content .\agentic-sdlc-starter-vX.Y.Z.zip.sha256
+```
+Do not continue if the hashes differ.
+4. Extract the ZIP into a working folder, for example `agentic-sdlc-kit`. This folder is "the kit folder" in the rest of this guide.
+```bash
+unzip agentic-sdlc-starter-vX.Y.Z.zip -d agentic-sdlc-kit
+```
+```powershell
+Expand-Archive .\agentic-sdlc-starter-vX.Y.Z.zip -DestinationPath .\agentic-sdlc-kit
+```
+
+Do not copy the kit folder into your repository by hand. The ZIP contains the template files twice (at its root and under `template/`) plus the kit's own tooling, so a manual copy puts duplicates and tooling into your project. Always install with `init_project.py`, which copies only the `template/` content into your repository.
+
+## Quick start
+Run all commands from the kit folder. Replace `<target-dir>` with your repository folder, or a new folder whose parent exists (for example `/tmp/new-project` on Linux/macOS or `$env:TEMP\new-project` in Windows PowerShell).
+
+1. Create `kit-config.json` in the kit folder with your own approved values. Use underscores in key names.
+```json
+{
+  "project_name": "Example Service",
+  "tracker": "jira",
+  "code_host": "github",
+  "repository_url": "https://github.com/example/service",
+  "protected_branch": "main",
+  "approved_tool_model": "approved-model",
+  "data_classification": "official-sensitive",
+  "build_command": "make build",
+  "test_command": "make test",
+  "human_ready_approver": "PO",
+  "human_reviewer": "Lead Engineer",
+  "security_contact": "Security Lead",
+  "permitted_task_classes": ["unit-tests", "docs-updates"]
+}
+```
+Do not copy the example values verbatim; they are placeholders.
+
+2. Preview (no files are written):
+```bash
+python scripts/init_project.py --config kit-config.json --target-dir <target-dir> --dry-run --output json
+```
+Expected end-result: `"status": "DRY_RUN"`, with `create` operations and no `overwrite` operations.
+
+3. Apply:
+```bash
+python scripts/init_project.py --config kit-config.json --target-dir <target-dir> --output json
+```
+Expected end-result: `"status": "CREATED"` and the starter files in `<target-dir>`.
+
+4. Check readiness and instruction consistency:
+```bash
+python scripts/check_project.py --project-dir <target-dir>
+python scripts/validate_instructions.py --project-dir <target-dir>
+```
+Expected end-result: both report PASS (the readiness report also lists MANUAL_VERIFICATION items you must confirm on your platform). The next section explains what to do about FAIL.
+
+5. Continue with the onboarding path below, starting at `docs/onboarding/01-prerequisites.md` in your repository.
+
+## Where each script lives and runs
+| Script | Lives in | Run from |
+| --- | --- | --- |
+| `scripts/init_project.py` | the kit folder | the kit folder |
+| `scripts/check_project.py` | the kit folder | the kit folder, with `--project-dir <your repository>` |
+| `scripts/validate_instructions.py` | the kit folder | the kit folder, with `--project-dir <your repository>` |
+| `scripts/validate_metrics.py` | your repository (copied by `init_project.py`) | your repository root |
 
 ## Ten-step adoption path
 1. **Approve scope:** Confirm service, approved AI tool/model, data boundary, team owner and permitted autonomy. (`docs/onboarding/01-prerequisites.md`)
-2. **Install and configure:** Copy this starter kit content into the project root, review existing controls and complete TODO fields. (`docs/onboarding/02-configuration.md`)
+2. **Install and configure:** Install the kit with `init_project.py` (see Quick start), review existing controls and complete TODO fields. (`docs/onboarding/02-configuration.md`)
 3. **Connect tools:** Choose Jira OR GitHub Issues OR local `tickets/` files as authoritative ticket source; GitHub OR GitLab as code host. Configure approved identity, connectors, audit and workflow. (`docs/onboarding/03-connectors.md`)
 4. **Set human gates:** BA/lead agent may draft/refine tickets, but human alone approves Ready for Delivery. Set branch protection and PR/MR review. (`docs/agent-governance/`)
 5. **Verify ticket and branch:** No implementation without approved ticket and active isolated branch. (`AGENTS.md`)
@@ -46,14 +119,16 @@ Human-approved Ready for Delivery ticket -> active task branch -> committed desi
 6. Run `docs/onboarding/04-smoke-test.md` and record sign-off.
 
 ## Command catalog for adopting teams
-1. `python scripts/init_project.py ...`
-Purpose: initialize or merge kit files into a target repository with dry-run preview, conflict reporting, and safe merge defaults.
+Run each command from the location shown in "Where each script lives and runs".
+
+1. `python scripts/init_project.py --config <config.json> --target-dir <path> [--dry-run] [--output <text|json>]`
+Purpose: initialize or merge kit files into a target repository with dry-run preview, conflict reporting, and safe merge defaults. All options are in the table below; `--help` lists them too.
 
 2. `python scripts/check_project.py --project-dir <path> --output <text|json>`
-Purpose: produce PASS, FAIL, and MANUAL_VERIFICATION readiness evidence.
+Purpose: produce PASS, FAIL, and MANUAL_VERIFICATION readiness evidence. Exit code 0 means no FAIL result; exit code 1 means at least one FAIL.
 
 3. `python scripts/validate_instructions.py --project-dir <path> --output <text|json>`
-Purpose: run deterministic cross-file governance consistency checks.
+Purpose: run deterministic cross-file governance consistency checks. Exit code 1 means at least one error.
 
 4. `python scripts/validate_metrics.py <record.json>`
 Purpose: validate ticket metrics records for structural and governance-related requirements.
@@ -61,7 +136,7 @@ Purpose: validate ticket metrics records for structural and governance-related r
 ## Usage
 
 ### Initializer options
-Run `python scripts/init_project.py --help` for the options and valid choices. Required values can be supplied as flags, in a JSON `--config` object, or through `--interactive`. For config keys use option names with underscores (for example `project_name`); hyphens are also accepted. Explicit command-line values override config values. `--config`, `--interactive`, `--dry-run`, and `--output` are command-line controls, not config keys.
+Run `python scripts/init_project.py --help` for the options and valid choices. Required values can be supplied as flags, in a JSON `--config` object (see the Quick start example), or through `--interactive`. For config keys use option names with underscores (for example `project_name`); hyphens are also accepted. Explicit command-line values override config values. `--config`, `--interactive`, `--dry-run`, and `--output` are command-line controls, not config keys.
 
 | Option | Accepted value |
 | --- | --- |
@@ -89,19 +164,21 @@ Run `python scripts/init_project.py --help` for the options and valid choices. R
 
 Use your own approved values rather than copying the examples verbatim. Initialisation records the provided settings; it does not verify external approvals or configure platform controls.
 
+The use cases below assume `kit-config.json` from the Quick start and are run from the kit folder. Add any flag from the table to override a config value.
+
 ### Use Case 1: New project initialization
 You are onboarding a brand-new project directory and want fully rendered starter files.
 Problem statement: "I need to create a fresh project baseline from the kit with explicit governance and command configuration values."
 
 1. Preview:
 ```bash
-python scripts/init_project.py --target-dir /tmp/new-project --project-name "Example Service" --tracker jira --code-host github --repository-url https://github.com/example/service --protected-branch main --approved-tool-model "approved-model" --data-classification "official-sensitive" --build-command "make build" --test-command "make test" --human-ready-approver "PO" --human-reviewer "Lead Engineer" --security-contact "Security Lead" --permitted-task-classes "unit-tests,docs-updates" --dry-run --output json
+python scripts/init_project.py --config kit-config.json --target-dir <new-project-dir> --dry-run --output json
 ```
 Expected end-result: DRY_RUN with mostly create operations and zero destructive operations.
 
 2. Apply:
 ```bash
-python scripts/init_project.py --target-dir /tmp/new-project --project-name "Example Service" --tracker jira --code-host github --repository-url https://github.com/example/service --protected-branch main --approved-tool-model "approved-model" --data-classification "official-sensitive" --build-command "make build" --test-command "make test" --human-ready-approver "PO" --human-reviewer "Lead Engineer" --security-contact "Security Lead" --permitted-task-classes "unit-tests,docs-updates" --output json
+python scripts/init_project.py --config kit-config.json --target-dir <new-project-dir> --output json
 ```
 Expected end-result: CREATED summary and generated project files configured with provided values.
 
@@ -111,13 +188,13 @@ Problem statement: "I need to add kit files without unexpectedly overwriting exi
 
 1. Preview merge into existing repo:
 ```bash
-python scripts/init_project.py --target-dir /path/to/existing-repo --project-name "Example Service" --tracker jira --code-host github --repository-url https://github.com/example/service --protected-branch main --approved-tool-model "approved-model" --data-classification "official-sensitive" --build-command "make build" --test-command "make test" --human-ready-approver "PO" --human-reviewer "Lead Engineer" --security-contact "Security Lead" --permitted-task-classes "unit-tests,docs-updates" --dry-run --output json
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --dry-run --output json
 ```
 Expected end-result: conflict list identifies files already present; no files are changed.
 
 2. Apply safe merge:
 ```bash
-python scripts/init_project.py --target-dir /path/to/existing-repo --project-name "Example Service" --tracker jira --code-host github --repository-url https://github.com/example/service --protected-branch main --approved-tool-model "approved-model" --data-classification "official-sensitive" --build-command "make build" --test-command "make test" --human-ready-approver "PO" --human-reviewer "Lead Engineer" --security-contact "Security Lead" --permitted-task-classes "unit-tests,docs-updates" --output json
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --output json
 ```
 Expected end-result: new files are created, conflicting files are preserved, and summary reports skip_conflict entries.
 
@@ -125,9 +202,16 @@ Expected end-result: new files are created, conflicting files are preserved, and
 You have explicit human approval to replace conflicting files in an existing repository.
 Problem statement: "I need to intentionally overwrite known conflicts and require an explicit destructive-action confirmation."
 
-1. Run only if explicitly approved:
+1. Make sure the target repository has no uncommitted work (`git status` is clean) so the overwrite can be reviewed or reverted with git.
+2. Preview the overwrite and review the conflict list (no files are changed):
 ```bash
-python scripts/init_project.py --target-dir /path/to/existing-repo --project-name "Example Service" --tracker jira --code-host github --repository-url https://github.com/example/service --protected-branch main --approved-tool-model "approved-model" --data-classification "official-sensitive" --build-command "make build" --test-command "make test" --human-ready-approver "PO" --human-reviewer "Lead Engineer" --security-contact "Security Lead" --permitted-task-classes "unit-tests,docs-updates" --existing-repo-mode overwrite --confirm-overwrite-existing OVERWRITE_EXISTING_FILES --output json
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --existing-repo-mode overwrite --confirm-overwrite-existing OVERWRITE_EXISTING_FILES --dry-run --output json
+```
+Expected end-result: DRY_RUN reporting the files that would be overwritten.
+
+3. Run only if explicitly approved:
+```bash
+python scripts/init_project.py --config kit-config.json --target-dir <existing-repo-dir> --existing-repo-mode overwrite --confirm-overwrite-existing OVERWRITE_EXISTING_FILES --output json
 ```
 Expected end-result: conflicting files are overwritten and summary reports overwrite entries.
 
@@ -135,35 +219,40 @@ Expected end-result: conflicting files are overwritten and summary reports overw
 You initialized or merged the kit and now need operational confidence before agent-driven delivery starts.
 Problem statement: "I need a local readiness verdict plus deterministic instruction consistency checks before moving to ticket execution."
 
-1. Run readiness report:
+1. Run readiness report (from the kit folder):
 ```bash
-python scripts/check_project.py --project-dir /path/to/target-repo --output json
+python scripts/check_project.py --project-dir <target-repo-dir> --output json
 ```
 Expected end-result: clear local PASS/FAIL plus explicit MANUAL_VERIFICATION items for platform controls.
 
-2. Run instruction consistency check:
+2. Run instruction consistency check (from the kit folder):
 ```bash
-python scripts/validate_instructions.py --project-dir /path/to/target-repo --output json
+python scripts/validate_instructions.py --project-dir <target-repo-dir> --output json
 ```
 Expected end-result: PASS when invariant rules hold; otherwise actionable findings by file and rule.
+
+3. Act on the results.
+- **FAIL:** read the finding, fix the named file in your repository (typically a remaining `TODO` in `docs/project-context.md` or `docs/implementation-planning-policy.md`), then run both checks again until neither reports FAIL.
+- **MANUAL_VERIFICATION:** these are platform controls the scripts cannot see (for example branch protection and reviewer rules). Confirm each one in your platform and record it in the sign-off from `docs/onboarding/04-smoke-test.md`.
+- **Warnings or onboarding notes about `TODO` placeholders:** resolve them before agents are enabled; add `--strict-placeholders` to `validate_instructions.py` to make them errors.
 
 ### Use Case 5: Validate task metrics records
 You completed a ticket and need to confirm metrics evidence is valid before PR/MR handoff.
 Problem statement: "I need a deterministic validation of the task metrics JSON record."
 
-1. Run:
+1. Run from your repository root (the script was copied there by `init_project.py`):
 ```bash
 python scripts/validate_metrics.py docs/agent-metrics/<TICKET-ID>.json
 ```
 Expected end-result: PASS for valid record, or explicit field-level errors that must be corrected.
 
 ## Recommended sequence for adopting teams
-1. Acquire tagged starter ZIP artifact.
-2. Run Session 2 dry-run against target repository.
+1. Acquire the tagged starter ZIP, verify its checksum and extract it (see "Getting the starter kit").
+2. Create `kit-config.json` and run the dry-run from Use Case 1 or Use Case 2 against the target repository.
 3. Review conflicts and choose merge or approved overwrite path.
 4. Apply initialization.
-5. Run readiness and instruction checks.
-6. Complete manual approvals and smoke tests.
+5. Run readiness and instruction checks (Use Case 4) and fix any FAIL results.
+6. Complete manual approvals and smoke tests (`docs/onboarding/`).
 7. Start bounded ticket workflow with human readiness and review gates.
 
 **Not blanket Home Office authorisation.** Confirm service-specific policies and platform entitlements. Do not copy synthetic examples into production as measured evidence.
