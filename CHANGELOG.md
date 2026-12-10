@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.5
+- Rewrote the release workflow in `REPOSITORY_GUIDE.md`: release branch and PR, merge, preflight, explicit tag push, and publication checks.
+- Documented that `git push origin main` does not push tags and that the release workflow only runs for a pushed `vX.Y.Z` tag.
+- Added a release troubleshooting table and a tag recovery procedure.
+- Added `scripts/release_check.py`, a read-only preflight that checks VERSION, CHANGELOG, branch, remote state and tag placement, and prints the exact tag commands.
+- Added tests for the release preflight.
+
 ## 1.1.4
 - Fixed starter ZIP packaging so the extracted `scripts/init_project.py` can find its `template/` files.
 - Made `init_project.py` report missing or empty template directories instead of returning an empty successful summary.
