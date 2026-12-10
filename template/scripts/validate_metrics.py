@@ -34,13 +34,72 @@ def validate(data):
             if not isinstance(q,dict) or not q.get('question'): errors.append('design_questions[%d] missing question'%i)
     return errors
 
+SCRIPT_NAME = 'validate_metrics.py'
+RULE = '=' * 68
+SCHEMA_HINT = 'See docs/agent-metrics/SCHEMA.md for field definitions and docs/templates/task-metrics.json for a blank record.'
+
+
+def banner(path_text):
+    print(RULE)
+    print(' Agentic SDLC Starter Kit | ' + SCRIPT_NAME)
+    print(' Validate a task metrics record (docs/agent-metrics/<TICKET-ID>.json)')
+    if path_text:
+        print(' File: ' + path_text)
+    print(RULE)
+
+
+def fail_usage(message, tip):
+    print('ERROR: ' + message)
+    print()
+    print('RESULT: FAIL - nothing was validated.')
+    print('Tip: ' + tip)
+    return 2
+
+
 def main():
-    if len(sys.argv)!=2: print('Usage: python scripts/validate_metrics.py <record.json>');return 2
-    try: data=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))
-    except (OSError,ValueError) as e: print('ERROR:',e);return 2
-    errors=validate(data)
+    if len(sys.argv) != 2:
+        banner('')
+        print('Usage: python scripts/' + SCRIPT_NAME + ' <record.json>')
+        print('Example: python scripts/' + SCRIPT_NAME + ' docs/agent-metrics/PROJ-123.json')
+        print('Try it on the shipped example: python scripts/' + SCRIPT_NAME + ' docs/examples/DEMO-123-metrics.json')
+        return 2
+    arg = sys.argv[1]
+    path = pathlib.Path(arg)
+    banner(arg)
+    if '<' in arg or '>' in arg:
+        return fail_usage('"' + arg + '" is a placeholder, not a real file name.',
+                          'replace <TICKET-ID> with your ticket id, for example docs/agent-metrics/PROJ-123.json')
+    print('[1/3] Reading the file ...')
+    if path.is_dir():
+        return fail_usage('this is a folder, not a metrics record: ' + arg, 'pass the path of one .json record')
+    if not path.is_file():
+        return fail_usage('file not found: ' + arg,
+                          'records live in docs/agent-metrics/<TICKET-ID>.json; check the ticket id and that you run '
+                          'this from the repository root. To try the script first, use docs/examples/DEMO-123-metrics.json')
+    try:
+        raw = path.read_text(encoding='utf-8-sig')
+    except (OSError, UnicodeDecodeError) as e:
+        return fail_usage('cannot read ' + arg + ': ' + str(e), 'save the file as UTF-8 text')
+    print('[2/3] Parsing JSON ...')
+    try:
+        data = json.loads(raw)
+    except ValueError as e:
+        return fail_usage('not valid JSON: ' + str(e), 'fix the syntax near the reported line and column')
+    if not isinstance(data, dict):
+        return fail_usage('the record must be a JSON object { ... }, found ' + type(data).__name__,
+                          'start from docs/templates/task-metrics.json')
+    print('[3/3] Checking structure and governance rules ...')
+    errors = validate(data)
+    print()
     if errors:
-        for e in errors: print('ERROR:',e)
+        print('ERRORS (' + str(len(errors)) + ') - fix each field, then run this check again')
+        for e in errors:
+            print('  x ERROR: ' + e)
+        print()
+        print('RESULT: FAIL - ' + str(len(errors)) + ' problem(s) in ' + arg + '.')
+        print('Tip: ' + SCHEMA_HINT)
         return 1
-    print('PASS: task metrics structural checks');return 0
+    print('PASS: task metrics structural checks')
+    print('RESULT: PASS - ' + arg + ' is a valid task metrics record.')
+    return 0
 if __name__=='__main__':sys.exit(main())
