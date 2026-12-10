@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -73,8 +74,20 @@ class ReleasePackagingTests(ToolingTestCase):
       self.assertIn("scripts/init_project.py", names)
       self.assertIn("scripts/check_project.py", names)
       self.assertIn("scripts/validate_instructions.py", names)
+      self.assertIn("template/docs/project-context.md", names)
       self.assertNotIn("scripts/build.py", names)
       self.assertNotIn("01_Team_Leader_Quick_Start.docx", names)
+
+    with tempfile.TemporaryDirectory() as tmp:
+      kit = Path(tmp) / "kit"
+      with zipfile.ZipFile(archive) as zf:
+        zf.extractall(kit)
+      target = Path(tmp) / "project"
+      args = self.init_args(target) + ["--dry-run"]
+      args[1] = str(kit / "scripts/init_project.py")
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertGreater(json.loads(result.stdout)["planned_changes"]["create"], 0)
 
   def test_build_is_deterministic(self):
     first = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
@@ -105,6 +118,106 @@ class WorkflowGuardrailTests(ToolingTestCase):
 
 
 class InitProjectTests(ToolingTestCase):
+  def test_help_describes_choices_and_free_text(self):
+    result = self.run_cmd([sys.executable, str(INIT_SCRIPT), "--help"])
+    self.assertEqual(result.returncode, 0)
+    self.assertIn("{github,jira,tickets}", result.stdout)
+    self.assertIn("{github,gitlab}", result.stdout)
+    self.assertIn("organisation's approved tool/model", result.stdout)
+    self.assertIn("comma-separated", result.stdout)
+
+  def test_invalid_cli_choice_and_url_explain_valid_values(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      result = self.run_cmd(self.init_args(target, tracker="invalid"))
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("invalid choice", result.stderr)
+      self.assertIn("github", result.stderr)
+      for url in ("git@host:", "https://:443/repo", "https://host:invalid/repo"):
+        result = self.run_cmd(self.init_args(target) + ["--repository-url", url])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("git@host:path", result.stdout)
+      self.assertFalse(target.exists())
+
+  def test_config_modes_enforce_conditional_requirements(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      config = Path(tmp) / "config.json"
+      config.write_text(json.dumps({"plan_review_mode": "pre_authorised_execution",
+                                    "existing_repo_mode": "overwrite"}), encoding="utf-8")
+      result = self.run_cmd(self.init_args(target) + ["--config", str(config), "--dry-run"])
+      self.assertEqual(result.returncode, 2)
+      self.assertIn("pre_authorised_execution requires plan_authoriser", result.stdout)
+      self.assertIn("overwrite mode requires --confirm-overwrite-existing", result.stdout)
+      result = self.run_cmd(self.init_args(target) + ["--config", str(config), "--dry-run",
+                            "--plan-review-mode", "human_review_required", "--existing-repo-mode", "merge"])
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertEqual(json.loads(result.stdout)["existing_repo_mode"], "merge")
+      self.assertFalse(target.exists())
+
+  def test_config_values_are_validated_and_cli_overrides_config(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      config = Path(tmp) / "config.json"
+      config.write_text(json.dumps({
+        "tracker": "invalid",
+        "plan_review_mode": "invalid",
+        "existing_repo_mode": "invalid",
+        "lint_command": ["not", "a", "string"],
+      }), encoding="utf-8")
+      args = self.init_args(target)
+      tracker_index = args.index("--tracker")
+      del args[tracker_index:tracker_index + 2]
+      result = self.run_cmd(args + ["--config", str(config), "--dry-run"])
+      self.assertEqual(result.returncode, 2)
+      for message in ("tracker must be one of", "plan_review_mode must be", "existing_repo_mode must be",
+                      "lint_command must be a non-empty string"):
+        self.assertIn(message, result.stdout)
+      self.assertFalse(target.exists())
+
+      config.write_text(json.dumps({"tracker": "jira", "lint_command": "ruff check .",
+                                    "permitted_task_classes": ["unit-tests", "docs-updates"]}), encoding="utf-8")
+      task_index = args.index("--permitted-task-classes")
+      del args[task_index:task_index + 2]
+      result = self.run_cmd(args + ["--tracker", "github", "--config", str(config)])
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+      self.assertEqual(json.loads(result.stdout)["tracker"], "github")
+      self.assertEqual(json.loads(result.stdout)["permitted_task_classes"], ["unit-tests", "docs-updates"])
+      self.assertIn("lint=ruff check .", (target / "docs/project-context.md").read_text(encoding="utf-8"))
+
+  def test_invalid_config_keys_and_values_are_rejected(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "project"
+      config = Path(tmp) / "config.json"
+      for data, message in [
+        ({"trackre": "jira"}, "unknown config key: trackre"),
+        ({"tracker": None}, "cannot be null"),
+        ({"plan_path": "one", "plan-path": "two"}, "duplicate config option: plan_path"),
+        ({"pre_authorised_categories": ["docs", 42]}, "pre_authorised_categories must be"),
+      ]:
+        config.write_text(json.dumps(data), encoding="utf-8")
+        result = self.run_cmd(self.init_args(target) + ["--config", str(config), "--dry-run"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(message, result.stdout)
+        self.assertFalse(target.exists())
+
+  def test_missing_or_empty_template_reports_error(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      kit = Path(tmp) / "kit"
+      (kit / "scripts").mkdir(parents=True)
+      shutil.copy(INIT_SCRIPT, kit / "scripts/init_project.py")
+      target = Path(tmp) / "project"
+      args = self.init_args(target) + ["--dry-run"]
+      args[1] = str(kit / "scripts/init_project.py")
+      for empty in (False, True):
+        if empty:
+          (kit / "template").mkdir()
+        result = self.run_cmd(args)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("template", result.stdout)
+        self.assertNotIn('"status"', result.stdout)
+        self.assertFalse(target.exists())
+
   def test_init_dry_run_json(self):
     with tempfile.TemporaryDirectory() as tmp:
       target = Path(tmp) / "generated-project"
