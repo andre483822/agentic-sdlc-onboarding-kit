@@ -18,6 +18,51 @@ PASS = "PASS"
 FAIL = "FAIL"
 MANUAL = "MANUAL_VERIFICATION"
 
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_NAME = "check_project.py"
+SCRIPT_PURPOSE = "Check that an installed project is ready for agent-driven delivery"
+
+
+def kit_version() -> str:
+    """Kit version from the VERSION file shipped next to scripts/, or 'dev' when absent."""
+    try:
+        return (ROOT / "VERSION").read_text(encoding="utf-8").strip() or "dev"
+    except OSError:
+        return "dev"
+
+
+class Log:
+    """Progress output for people. Silent in JSON mode so stdout stays valid JSON."""
+
+    def __init__(self, enabled: bool) -> None:
+        self.enabled = enabled
+
+    def line(self, message: str = "") -> None:
+        if self.enabled:
+            print(message, flush=True)
+
+    def banner(self, project_dir: Path) -> None:
+        rule = "=" * 68
+        self.line(rule)
+        self.line(f" Agentic SDLC Starter Kit {kit_version()} | {SCRIPT_NAME}")
+        self.line(f" {SCRIPT_PURPOSE}")
+        self.line(f" Project: {project_dir}")
+        self.line(rule)
+
+    def step(self, number: int, total: int, message: str) -> None:
+        self.line(f"[{number}/{total}] {message}")
+
+
+class FriendlyArgumentParser(argparse.ArgumentParser):
+    """Report argument mistakes in one clear line instead of dumping the full usage text."""
+
+    def error(self, message: str) -> None:
+        sys.stderr.write(
+            f"ERROR: {message}\n"
+            f"Run 'python scripts/{SCRIPT_NAME} --help' to see every option and its valid values.\n"
+        )
+        raise SystemExit(2)
+
 
 @dataclass
 class CheckResult:
@@ -38,9 +83,10 @@ class CheckResult:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Read-only project readiness report")
+    parser = FriendlyArgumentParser(description="Read-only project readiness report")
     parser.add_argument("--project-dir", default=".", help="Path to generated or existing project")
     parser.add_argument("--output", choices=["text", "json"], default="text")
+    parser.add_argument("--verbose", action="store_true", help="Text output: also list every passing check")
     return parser.parse_args()
 
 
@@ -347,7 +393,102 @@ def compute_summary(results: List[CheckResult]) -> Dict[str, object]:
     }
 
 
-def print_text(summary: Dict[str, object], results: List[CheckResult]) -> None:
+GROUP_LABELS = {
+    "required_file": "Required file",
+    "review_template_presence": "Review template",
+    "project_context": "Project context",
+    "planning_policy": "Planning policy",
+    "workflow_map": "Workflow map",
+    "json": "JSON file",
+    "governance": "Governance rules",
+    "manual": "Manual check",
+}
+
+
+def friendly_name(check_id: str) -> str:
+    """Readable label for a machine check id; the id itself is unchanged in JSON output."""
+    group, _, detail = check_id.partition(":")
+    label = GROUP_LABELS.get(group, group.replace("_", " ").capitalize())
+    detail = detail.replace("_", " ")
+    return f"{label}: {detail}" if detail else label
+
+
+def relativize_paths(root: Path, results: List[CheckResult]) -> None:
+    for result in results:
+        if result.path and Path(result.path).is_absolute():
+            try:
+                result.path = Path(result.path).resolve().relative_to(root).as_posix()
+            except ValueError:
+                pass
+
+
+def check_governance_language(root: Path, results: List[CheckResult]) -> None:
+    """Reuse the instruction validator so both tools agree on gate language in AGENTS.md and templates."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import validate_instructions
+        findings = validate_instructions.validate(root, strict_placeholders=False)
+    except Exception as exc:  # noqa: BLE001 - never let the optional cross-check crash the readiness report
+        results.append(
+            CheckResult(
+                "manual:governance_rules",
+                MANUAL,
+                f"could not run the governance rules check ({exc}); run validate_instructions.py yourself",
+            )
+        )
+        return
+    errors = [
+        f for f in findings
+        if f.severity == validate_instructions.ERROR and not f.rule_id.endswith(".missing_file")
+    ]
+    if not errors:
+        results.append(
+            CheckResult(
+                "governance:gate_language",
+                PASS,
+                "AGENTS.md, templates and workflow map contain the kit's gate rules",
+            )
+        )
+    for finding in errors:
+        results.append(
+            CheckResult(
+                f"governance:{finding.rule_id}",
+                FAIL,
+                finding.message,
+                finding.path,
+                finding.remediation,
+            )
+        )
+
+
+def print_text(
+    summary: Dict[str, object], results: List[CheckResult], verbose: bool, project_dir: Path, log: Log
+) -> None:
+    failed = [r for r in results if r.status == FAIL]
+    manual = [r for r in results if r.status == MANUAL]
+    passed = [r for r in results if r.status == PASS]
+
+    log.line()
+    if failed:
+        print(f"FAILED CHECKS ({len(failed)}) - fix these first")
+        for result in failed:
+            where = f" [{result.path}]" if result.path else ""
+            print(f"  x {friendly_name(result.check_id)}{where}")
+            print(f"      problem: {result.message}")
+            if result.remediation:
+                print(f"      fix: {result.remediation}")
+        print()
+    if manual:
+        print(f"MANUAL VERIFICATION ({len(manual)}) - confirm these on your platform; this script cannot see them")
+        for result in manual:
+            print(f"  ? {result.message}")
+        print()
+    print(f"PASSED CHECKS: {len(passed)}" + ("" if verbose else "  (add --verbose to list them)"))
+    if verbose:
+        for result in passed:
+            where = f" [{result.path}]" if result.path else ""
+            print(f"  ok {friendly_name(result.check_id)}{where}")
+    print()
     print(f"Overall status: {summary['overall_status']}")
     print(
         "Counts: "
@@ -355,32 +496,59 @@ def print_text(summary: Dict[str, object], results: List[CheckResult]) -> None:
         f"FAIL={summary['fail_count']} "
         f"MANUAL_VERIFICATION={summary['manual_verification_count']}"
     )
-    print("")
-    for result in results:
-        path_text = f" [{result.path}]" if result.path else ""
-        print(f"{result.status} {result.check_id}{path_text}: {result.message}")
-        if result.remediation:
-            print(f"  remediation: {result.remediation}")
+    if failed:
+        print(f"RESULT: FAIL - {len(failed)} check(s) failed. Fix the items above, then run this check again.")
+    else:
+        print(
+            f"RESULT: PASS - local files are ready. {len(manual)} manual verification(s) remain; "
+            "PASS does not cover platform settings."
+        )
+        print("Next steps:")
+        print(f'  1. python scripts/validate_instructions.py --project-dir "{project_dir}"')
+        print("  2. Confirm the manual verifications above, then run docs/onboarding/04-smoke-test.md.")
 
 
 def main() -> int:
     args = parse_args()
+    log = Log(enabled=args.output == "text")
     root = Path(args.project_dir).resolve()
+    log.banner(root)
     if not root.is_dir():
-        print("ERROR: project directory does not exist or is not a directory")
+        print(f"ERROR: project directory does not exist or is not a directory: {root}")
+        log.line()
+        log.line("RESULT: FAIL - nothing was checked. Pass the folder of the installed project with --project-dir.")
         return 2
 
     results: List[CheckResult] = []
-    check_required_files(root, results)
-    check_review_templates(root, results)
-    check_project_context(root, results)
-    check_planning_policy(root, results)
-    check_workflow(root, results)
-
-    check_json(root / "docs/templates/task-metrics.json", "json:task_metrics_template", results)
-    check_json(root / "docs/examples/DEMO-123-metrics.json", "json:metrics_example", results)
+    steps = [
+        ("Checking required files and review templates", [
+            lambda: check_required_files(root, results),
+            lambda: check_review_templates(root, results),
+        ]),
+        ("Checking project context", [lambda: check_project_context(root, results)]),
+        ("Checking planning policy and workflow map", [
+            lambda: check_planning_policy(root, results),
+            lambda: check_workflow(root, results),
+        ]),
+        ("Checking JSON files", [
+            lambda: check_json(root / "docs/templates/task-metrics.json", "json:task_metrics_template", results),
+            lambda: check_json(root / "docs/examples/DEMO-123-metrics.json", "json:metrics_example", results),
+        ]),
+        ("Checking governance rules in AGENTS.md and templates", [
+            lambda: check_governance_language(root, results),
+        ]),
+    ]
+    for number, (title, checks) in enumerate(steps, start=1):
+        log.step(number, len(steps), f"{title} ...")
+        before = len(results)
+        for run_check in checks:
+            run_check()
+        added = results[before:]
+        failed_here = sum(1 for r in added if r.status == FAIL)
+        log.line(f"      {len(added)} check(s), {failed_here} failed")
 
     append_manual_checks(results)
+    relativize_paths(root, results)
     summary = compute_summary(results)
 
     payload = {
@@ -391,7 +559,7 @@ def main() -> int:
     if args.output == "json":
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
-        print_text(summary, results)
+        print_text(summary, results, args.verbose, root, log)
 
     return 1 if summary["overall_status"] == FAIL else 0
 
