@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.4
+- Fixed starter ZIP packaging so the extracted `scripts/init_project.py` can find its `template/` files.
+- Made `init_project.py` report missing or empty template directories instead of returning an empty successful summary.
+- Expanded `init_project.py --help` to show required options, defaults, accepted values, and which values are organisation-specific.
+- Improved initializer validation with clearer guidance on valid values for missing, empty, or invalid options.
+- Added validation for JSON config files, covering unknown or duplicate keys, null values, wrong value types, and invalid list entries.
+- Added stricter repository URL validation, including malformed hosts and ports and incomplete `git@host:path` values.
+- Documented all initializer options, accepted values, defaults, and config precedence in `template/ADOPTION_KIT_GUIDE.md`.
+- Added tests for packaged initializer execution, help output, invalid CLI/config values, conditional mode requirements, and missing template handling.
+  
 ## 1.1.3
 - Fixed starter ZIP packaging to include adopter tooling scripts under `scripts/`, including `init_project.py`, `check_project.py`, and `validate_instructions.py`.
 - Updated packaging tests to assert required adopter scripts are present in release artifacts.
