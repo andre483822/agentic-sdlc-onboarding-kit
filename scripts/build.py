@@ -28,6 +28,7 @@ def build():
  )
  paths=[(p,p.relative_to(ROOT/'template').as_posix()) for p in template_paths]
  paths += [(p,p.relative_to(ROOT).as_posix()) for p in template_paths+script_paths]
+ paths.append((ROOT/'VERSION','VERSION'))  # lets adopter scripts show the kit version
  with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
   for p,arcname in paths:
    info=zipfile.ZipInfo(arcname,date_time=(1980,1,1,0,0,0))

@@ -76,6 +76,8 @@ class ReleasePackagingTests(ToolingTestCase):
       self.assertIn("scripts/check_project.py", names)
       self.assertIn("scripts/validate_instructions.py", names)
       self.assertIn("template/docs/project-context.md", names)
+      self.assertIn("VERSION", names)
+      self.assertEqual(zf.read("VERSION").decode().strip(), version)
       self.assertNotIn("scripts/build.py", names)
       self.assertNotIn("01_Team_Leader_Quick_Start.docx", names)
 
