@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3
+- Fixed starter ZIP packaging to include adopter tooling scripts under `scripts/`, including `init_project.py`, `check_project.py`, and `validate_instructions.py`.
+- Updated packaging tests to assert required adopter scripts are present in release artifacts.
+- Clarified maintainer release guidance to reflect template content plus adopter tooling scripts in distribution archives.
+
 ## 1.1.2
 - Added local tickets tracker support (`tickets`) across project initialization, readiness checks, and governance workflow mapping.
 - Improved instruction validation messaging by classifying expected template placeholders as onboarding notes in non-strict mode.
