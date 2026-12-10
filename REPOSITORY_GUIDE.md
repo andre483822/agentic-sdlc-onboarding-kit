@@ -91,7 +91,7 @@ Expected end-result: dist/agentic-sdlc-starter-vX.Y.Z.zip and matching .sha256 a
 
 ### Use Case 2: Verify release artifact quality
 You need to verify release artifact determinism and packaging scope after changes.
-Problem statement: "I need to confirm the build output is reproducible and includes only template content."
+Problem statement: "I need to confirm the build output is reproducible and includes template content plus adopter tooling scripts."
 
 1. Run build twice and compare checksum files:
 ```bash

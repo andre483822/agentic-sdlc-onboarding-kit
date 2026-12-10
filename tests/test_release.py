@@ -70,6 +70,9 @@ class ReleasePackagingTests(ToolingTestCase):
       names = zf.namelist()
       self.assertIn("AGENTS.md", names)
       self.assertIn("docs/templates/implementation-plan.md", names)
+      self.assertIn("scripts/init_project.py", names)
+      self.assertIn("scripts/check_project.py", names)
+      self.assertIn("scripts/validate_instructions.py", names)
       self.assertNotIn("scripts/build.py", names)
       self.assertNotIn("01_Team_Leader_Quick_Start.docx", names)
 
