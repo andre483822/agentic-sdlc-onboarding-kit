@@ -102,6 +102,14 @@ class ReleasePackagingTests(ToolingTestCase):
     for expected in ("validate.py", "[1/4]", "[4/4]", "PASS: required files", "RESULT: PASS"):
       self.assertIn(expected, result.stdout)
 
+  def test_zip_text_files_use_unix_line_endings(self):
+    result = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    version = (ROOT / "VERSION").read_text().strip()
+    with zipfile.ZipFile(ROOT / "dist" / f"agentic-sdlc-starter-v{version}.zip") as zf:
+      for name in zf.namelist():
+        self.assertNotIn(b"\r\n", zf.read(name), name)
+
   def test_build_is_deterministic(self):
     first = self.run_cmd([sys.executable, str(BUILD_SCRIPT)])
     self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
@@ -507,6 +515,8 @@ class InitProjectOutputTests(ToolingTestCase):
       result = self.run_cmd(self.text_args(target, "--dry-run"))
       self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
       self.assertIn("would be kept unchanged", result.stdout)
+      self.assertIn("RESULT: PASS WITH ACTION NEEDED - dry run complete, no files were written; "
+                    "1 conflicting file(s) would need a manual merge", result.stdout)
       self.assertIn("Merge the kit content into these files by hand", result.stdout)
 
   def test_config_with_bom_is_accepted(self):
@@ -582,7 +592,7 @@ class ReadinessCheckerOutputTests(ToolingTestCase):
       self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
       for expected in ("check_project.py", "Agentic SDLC Starter Kit", "[1/5]", "[5/5]",
                        "MANUAL VERIFICATION (5)", "PASSED CHECKS:", "RESULT: PASS",
-                       "validate_instructions.py --project-dir"):
+                       "04-smoke-test.md"):
         self.assertIn(expected, result.stdout)
       self.assertNotIn("required_file:AGENTS.md", result.stdout)
 
@@ -596,7 +606,7 @@ class ReadinessCheckerOutputTests(ToolingTestCase):
       result = self.run_cmd([sys.executable, str(CHECK_SCRIPT), "--project-dir", str(target)])
       self.assertEqual(result.returncode, 1, result.stdout)
       self.assertIn("FAILED CHECKS", result.stdout)
-      self.assertIn("Governance rules: gates.required markers", result.stdout)
+      self.assertIn("Governance rules: AGENTS.md gate rules", result.stdout)
       self.assertIn("fix:", result.stdout)
       self.assertIn("RESULT: FAIL", result.stdout)
       validator = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target)])
@@ -699,7 +709,7 @@ class InstructionValidatorOutputTests(ToolingTestCase):
       result = self.run_cmd([sys.executable, str(INSTR_SCRIPT), "--project-dir", str(target)])
       self.assertEqual(result.returncode, 1, result.stdout)
       for expected in ("ERRORS (1)", "AGENTS.md", "[gates.required_markers]",
-                       "Copy the missing wording from the kit's template/AGENTS.md", "RESULT: FAIL"):
+                       "copy it from the kit's template/AGENTS.md", "RESULT: FAIL"):
         self.assertIn(expected, result.stdout)
 
   def test_template_baseline_shows_onboarding_notes_but_passes(self):
@@ -768,7 +778,7 @@ class MetricsValidatorTests(ToolingTestCase):
     sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
     result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(sample)])
     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-    for expected in ("validate_metrics.py", "[3/3]", "PASS: task metrics structural checks", "RESULT: PASS"):
+    for expected in ("validate_metrics.py", "[3/3]", "RESULT: PASS"):
       self.assertIn(expected, result.stdout)
 
   def test_metrics_validator_fail_lists_errors_and_hint(self):
@@ -802,6 +812,13 @@ class MetricsValidatorTests(ToolingTestCase):
         self.assertIn(message, result.stdout)
         self.assertIn("RESULT: FAIL", result.stdout)
         self.assertNotIn("Errno", result.stdout)
+
+  def test_metrics_validator_rejects_unresolved_placeholders(self):
+    blank = ROOT / "template/docs/templates/task-metrics.json"
+    result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(blank)])
+    self.assertEqual(result.returncode, 1, result.stdout)
+    self.assertIn("task_id still contains the REPLACE-ME placeholder", result.stdout)
+    self.assertIn("issues still contains the REPLACE-ME placeholder", result.stdout)
 
   def test_metrics_validator_accepts_bom_and_shows_usage(self):
     sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"

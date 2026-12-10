@@ -656,17 +656,19 @@ def emit_summary(
         print(f"- {item}")
 
     print()
-    attention = (
-        f" WITH ACTION NEEDED - {len(conflicts)} conflicting file(s) must be merged by hand (see Conflicts above)."
-        if conflicts
-        else ""
-    )
     if cfg.dry_run:
-        print(f"RESULT: PASS{attention or ' -'} dry run complete, no files were written.")
+        done = "dry run complete, no files were written"
+    else:
+        done = f"{counts['create'] + counts['overwrite']} file(s) written to {cfg.target_dir}"
+    if conflicts:
+        needed = "would need a manual merge" if cfg.dry_run else "must be merged by hand"
+        todo = f"{len(conflicts)} conflicting file(s) {needed} (see Conflicts above)"
+        print(f"RESULT: PASS WITH ACTION NEEDED - {done}; {todo}.")
+    else:
+        print(f"RESULT: PASS - {done}.")
+    if cfg.dry_run:
         print("Next step: run the same command again without --dry-run to apply these changes.")
     else:
-        changed = counts["create"] + counts["overwrite"]
-        print(f"RESULT: PASS{attention or ' -'} {changed} file(s) written to {cfg.target_dir}.")
         print("Next steps (run from the kit folder):")
         print(f'  1. python scripts/check_project.py --project-dir "{cfg.target_dir}"')
         print(f'  2. python scripts/validate_instructions.py --project-dir "{cfg.target_dir}"')

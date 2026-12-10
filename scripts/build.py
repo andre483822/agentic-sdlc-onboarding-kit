@@ -45,7 +45,9 @@ def build():
    info=zipfile.ZipInfo(arcname,date_time=(1980,1,1,0,0,0))
    info.compress_type=zipfile.ZIP_DEFLATED
    info.external_attr=0o644<<16
-   z.writestr(info,p.read_bytes(),compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
+   data=p.read_bytes()
+   if b'\0' not in data:data=data.replace(b'\r\n',b'\n')  # same bytes on Windows and Linux builds
+   z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
  print('[3/3] Writing checksum ...')
  digest=hashlib.sha256(target.read_bytes()).hexdigest()
  (target.parent/(target.name+'.sha256')).write_text(f'{digest}  {target.name}\n')
