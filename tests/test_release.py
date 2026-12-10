@@ -751,6 +751,56 @@ class MetricsValidatorTests(ToolingTestCase):
       self.assertEqual(result.returncode, 1)
       self.assertIn("design_question_count mismatch", result.stdout)
 
+  def test_metrics_validator_shows_header_progress_and_result(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(sample)])
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    for expected in ("validate_metrics.py", "[3/3]", "PASS: task metrics structural checks", "RESULT: PASS"):
+      self.assertIn(expected, result.stdout)
+
+  def test_metrics_validator_fail_lists_errors_and_hint(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "record.json"
+      data = json.loads(sample.read_text(encoding="utf-8"))
+      data["design_question_count"] = 7
+      target.write_text(json.dumps(data), encoding="utf-8")
+      result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(target)])
+      self.assertEqual(result.returncode, 1)
+      for expected in ("ERRORS (1)", "ERROR: design_question_count mismatch", "RESULT: FAIL", "SCHEMA.md"):
+        self.assertIn(expected, result.stdout)
+
+  def test_metrics_validator_friendly_input_errors(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      cases = [
+        ("docs/agent-metrics/<TICKET-ID>.json", "is a placeholder"),
+        (str(Path(tmp) / "missing.json"), "file not found"),
+        (tmp, "this is a folder"),
+      ]
+      bad = Path(tmp) / "bad.json"
+      bad.write_text("{not json", encoding="utf-8")
+      cases.append((str(bad), "not valid JSON"))
+      listed = Path(tmp) / "list.json"
+      listed.write_text("[]", encoding="utf-8")
+      cases.append((str(listed), "must be a JSON object"))
+      for arg, message in cases:
+        result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), arg])
+        self.assertEqual(result.returncode, 2, arg + result.stdout)
+        self.assertIn(message, result.stdout)
+        self.assertIn("RESULT: FAIL", result.stdout)
+        self.assertNotIn("Errno", result.stdout)
+
+  def test_metrics_validator_accepts_bom_and_shows_usage(self):
+    sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "bom.json"
+      target.write_text(sample.read_text(encoding="utf-8"), encoding="utf-8-sig")
+      result = self.run_cmd([sys.executable, str(METRICS_SCRIPT), str(target)])
+      self.assertEqual(result.returncode, 0, result.stdout)
+    result = self.run_cmd([sys.executable, str(METRICS_SCRIPT)])
+    self.assertEqual(result.returncode, 2)
+    self.assertIn("Usage: python scripts/validate_metrics.py <record.json>", result.stdout)
+
   def test_metrics_validator_timestamp_must_be_utc(self):
     sample = ROOT / "template/docs/examples/DEMO-123-metrics.json"
     with tempfile.TemporaryDirectory() as tmp:
