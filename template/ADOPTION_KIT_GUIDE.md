@@ -7,10 +7,16 @@ This guide is for adopting engineering teams integrating the starter kit into an
 
 For maintainer and release operations on the source repository, use `REPOSITORY_GUIDE.md` at repository root.
 
+## Getting the starter kit
+Download the starter kit from the repository GitHub Releases page.
+1. Select the required release tag (for example `v1.1.0`).
+2. Download `agentic-sdlc-starter-vX.Y.Z.zip` and its `.sha256` checksum.
+3. Verify checksum integrity before merging kit files into your project repository.
+
 ## Ten-step adoption path
 1. **Approve scope:** Confirm service, approved AI tool/model, data boundary, team owner and permitted autonomy. (`docs/onboarding/01-prerequisites.md`)
 2. **Install and configure:** Copy this starter kit content into the project root, review existing controls and complete TODO fields. (`docs/onboarding/02-configuration.md`)
-3. **Connect tools:** Choose Jira OR GitHub Issues as authoritative ticket source; GitHub OR GitLab as code host. Configure approved identity, connectors, audit and workflow. (`docs/onboarding/03-connectors.md`)
+3. **Connect tools:** Choose Jira OR GitHub Issues OR local `tickets/` files as authoritative ticket source; GitHub OR GitLab as code host. Configure approved identity, connectors, audit and workflow. (`docs/onboarding/03-connectors.md`)
 4. **Set human gates:** BA/lead agent may draft/refine tickets, but human alone approves Ready for Delivery. Set branch protection and PR/MR review. (`docs/agent-governance/`)
 5. **Verify ticket and branch:** No implementation without approved ticket and active isolated branch. (`AGENTS.md`)
 6. **Design and plan:** Create ticket-named summary design and high-level plan in repository. Apply human plan review by default; pre-authorised execution only where explicitly approved. (`docs/implementation-planning-policy.md`)

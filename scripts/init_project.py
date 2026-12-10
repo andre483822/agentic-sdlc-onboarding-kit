@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = ROOT / "template"
 
-ALLOWED_TRACKERS = {"jira", "github"}
+ALLOWED_TRACKERS = {"jira", "github", "tickets"}
 ALLOWED_CODE_HOSTS = {"github", "gitlab"}
 PLAN_MODES = {"human_review_required", "pre_authorised_execution"}
 EXISTING_REPO_MODES = {"merge", "overwrite"}
@@ -204,7 +204,7 @@ def build_config(args: argparse.Namespace, cfg: Dict[str, object]) -> InitConfig
     target_str = require_str("target_dir", str(target_raw).strip() if target_raw else "", errors)
 
     project_name = get_required("project_name", "project name")
-    tracker = get_required("tracker", "tracker (jira|github)").lower()
+    tracker = get_required("tracker", "tracker (jira|github|tickets)").lower()
     code_host = get_required("code_host", "code host (github|gitlab)").lower()
     repository_url = get_required("repository_url", "repository URL")
     protected_branch = get_required("protected_branch", "protected base branch")
@@ -245,7 +245,7 @@ def build_config(args: argparse.Namespace, cfg: Dict[str, object]) -> InitConfig
             )
 
     if tracker not in ALLOWED_TRACKERS:
-        errors.append("tracker must be one of: jira, github")
+        errors.append("tracker must be one of: jira, github, tickets")
     if code_host not in ALLOWED_CODE_HOSTS:
         errors.append("code_host must be one of: github, gitlab")
     if plan_review_mode not in PLAN_MODES:
@@ -328,10 +328,13 @@ def render_file_content(rel: str, text: str, cfg: InitConfig) -> str:
 
     if rel == "docs/project-context.md":
         text = replace_line_prefix(text, "- Service and purpose:", f"- Service and purpose: {cfg.project_name}")
+        tracker_detail = "configure board URL"
+        if cfg.tracker == "tickets":
+            tracker_detail = "tickets/ folder in repository"
         text = replace_line_prefix(
             text,
-            "- Authoritative tracker (Jira or GitHub Issues) and URL:",
-            f"- Authoritative tracker (Jira or GitHub Issues) and URL: {cfg.tracker} | configure board URL",
+            "- Authoritative tracker (Jira, GitHub Issues, or local tickets) and URL/path:",
+            f"- Authoritative tracker (Jira, GitHub Issues, or local tickets) and URL/path: {cfg.tracker} | {tracker_detail}",
         )
         text = replace_line_prefix(
             text,
@@ -476,6 +479,19 @@ def apply_actions(cfg: InitConfig, actions: List[Action]) -> None:
         with action.destination.open("wb") as handle:
             handle.write(payload)
 
+    if cfg.tracker == "tickets":
+        tickets_dir = cfg.target_dir / "tickets"
+        tickets_dir.mkdir(parents=True, exist_ok=True)
+        readme = tickets_dir / "README.md"
+        if not readme.exists():
+            readme.write_text(
+                "# Local ticket tracker\n\n"
+                "Use this folder when Jira or GitHub Issues is not configured.\n"
+                "Create one markdown file per ticket and preserve human approval evidence,\n"
+                "design/plan links, status transitions, and completion notes.\n",
+                encoding="utf-8",
+            )
+
 
 def summarize_actions(actions: List[Action]) -> Dict[str, int]:
     counts = {
@@ -510,6 +526,8 @@ def emit_summary(cfg: InitConfig, actions: List[Action], conflicts: List[str], m
         "conflicts": conflicts,
         "outstanding_manual_approvals": manual_approvals,
     }
+    if cfg.tracker == "tickets":
+        summary["local_ticket_path"] = "tickets/"
 
     if cfg.output == "json":
         print(json.dumps(summary, indent=2, sort_keys=True))
@@ -519,6 +537,8 @@ def emit_summary(cfg: InitConfig, actions: List[Action], conflicts: List[str], m
     print(f"Target directory: {summary['target_dir']}")
     print(f"Project: {summary['project_name']}")
     print(f"Tracker: {summary['tracker']}")
+    if cfg.tracker == "tickets":
+        print("Local ticket path: tickets/")
     print(f"Code host: {summary['code_host']}")
     print(f"Protected branch: {summary['protected_branch']}")
     print(f"Plan review mode: {summary['plan_review_mode']}")

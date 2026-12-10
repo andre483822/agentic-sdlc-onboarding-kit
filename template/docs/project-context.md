@@ -1,6 +1,6 @@
 # Project context (complete before use)
 - Service and purpose: TODO
-- Authoritative tracker (Jira or GitHub Issues) and URL: TODO
+- Authoritative tracker (Jira, GitHub Issues, or local tickets) and URL/path: TODO
 - Source code host (GitHub or GitLab) and URL: TODO
 - Protected base branch: TODO
 - Data classification and approved model/tools: TODO

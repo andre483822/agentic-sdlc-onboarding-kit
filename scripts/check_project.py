@@ -133,7 +133,7 @@ def check_project_context(root: Path, results: List[CheckResult]) -> None:
 
     fields = [
         "- Service and purpose:",
-        "- Authoritative tracker (Jira or GitHub Issues) and URL:",
+        "- Authoritative tracker (Jira, GitHub Issues, or local tickets) and URL/path:",
         "- Source code host (GitHub or GitLab) and URL:",
         "- Protected base branch:",
         "- Data classification and approved model/tools:",
@@ -158,6 +158,30 @@ def check_project_context(root: Path, results: List[CheckResult]) -> None:
             )
         else:
             results.append(CheckResult(cid, PASS, "required project context field populated", "docs/project-context.md"))
+
+    tracker_value = extract_context_value(text, "- Authoritative tracker (Jira, GitHub Issues, or local tickets) and URL/path:")
+    tracker_lower = tracker_value.lower()
+    if "tickets" in tracker_lower:
+        tickets_dir = root / "tickets"
+        if tickets_dir.is_dir():
+            results.append(
+                CheckResult(
+                    "project_context:local_tickets_folder",
+                    PASS,
+                    "local tickets folder exists for tickets tracker mode",
+                    "tickets/",
+                )
+            )
+        else:
+            results.append(
+                CheckResult(
+                    "project_context:local_tickets_folder",
+                    FAIL,
+                    "tickets tracker selected but tickets folder is missing",
+                    "tickets/",
+                    "create tickets/ and maintain one file per tracked task",
+                )
+            )
 
     command_value = extract_context_value(text, "- Build/test/lint/security commands:")
     if command_value and "=" in command_value and "TODO" not in command_value:
@@ -267,7 +291,7 @@ def check_workflow(root: Path, results: List[CheckResult]) -> None:
             source = line.split(":", 1)[1].strip().strip('"')
             break
 
-    if source in {"jira", "github"}:
+    if source in {"jira", "github", "tickets"}:
         results.append(CheckResult("workflow_map:source_of_truth", PASS, "source_of_truth configured", str(path)))
     else:
         results.append(
@@ -276,7 +300,7 @@ def check_workflow(root: Path, results: List[CheckResult]) -> None:
                 FAIL,
                 "source_of_truth is unresolved or invalid",
                 str(path),
-                "set source_of_truth to jira or github",
+                "set source_of_truth to jira, github, or tickets",
             )
         )
 

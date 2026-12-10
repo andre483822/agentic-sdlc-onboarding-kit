@@ -13,6 +13,12 @@
 2. Use approved native issue assignment or scoped integration. Apply human-owned approval label/field or review convention; do not let the agent set its own ready-for-delivery approval.
 3. Set branch rulesets, required checks and reviewer approvals. Test issue -> isolated branch -> draft PR -> human review.
 
+## Local tickets folder as source of truth (no Jira/GitHub Issues)
+1. Use a repository `tickets/` folder with one markdown file per task (for example `tickets/PROJ-123.md`).
+2. Record required fields in each ticket file: scope, acceptance criteria, readiness approval evidence, branch, design/plan links, status transitions, and completion notes.
+3. Keep human-only readiness and merge/Done gate evidence explicit in ticket updates.
+4. Ensure workflow map `source_of_truth` is set to `tickets` and keep audit trail in git history.
+
 ## GitLab code host
 1. Confirm instance, version, Duo features, runner and approved model/identity.
 2. Apply protected branch and MR approval rules. Confirm agent capabilities and `AGENTS.md` support for the installed version.

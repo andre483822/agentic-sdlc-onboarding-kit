@@ -13,6 +13,7 @@ from typing import Dict, Iterable, List, Set
 
 ERROR = "error"
 WARNING = "warning"
+ONBOARDING_WARNING_RULES = {"workflow.unresolved_source_of_truth", "placeholders.todo"}
 
 
 @dataclass
@@ -355,14 +356,14 @@ def validate(project_root: Path, strict_placeholders: bool) -> List[Finding]:
                 "restore mandatory preconditions for In Progress transition",
             )
 
-    if "source_of_truth: \"TODO: jira|github\"" in workflow:
+    if re.search(r'source_of_truth:\s*"TODO:\s*jira\|github(\|tickets)?"', workflow):
         add_finding(
             findings,
             "workflow.unresolved_source_of_truth",
             WARNING if not strict_placeholders else ERROR,
             "docs/agent-governance/workflow-map.yaml",
-            "source_of_truth still contains TODO placeholder",
-            "set source_of_truth to jira or github for a configured project",
+            "source_of_truth still contains TODO placeholder (expected in uninstalled template baselines)",
+            "set source_of_truth to jira, github, or tickets for a configured project",
         )
 
     placeholder_files = [
@@ -395,9 +396,17 @@ def summarize(findings: List[Finding]) -> Dict[str, int | str]:
 def print_text(summary: Dict[str, int | str], findings: List[Finding]) -> None:
     print(f"Status: {summary['status']}")
     print(f"Errors: {summary['error_count']}  Warnings: {summary['warning_count']}")
-    for finding in findings:
+    if summary["status"] == "PASS" and summary["warning_count"]:
         print(
-            f"{finding.severity.upper()} {finding.rule_id} [{finding.path}]: {finding.message}\n"
+            "Note: warnings in PASS mode are advisory. For template baselines, onboarding placeholders "
+            "are expected and should be resolved after kit installation in a target project."
+        )
+    for finding in findings:
+        label = finding.severity.upper()
+        if finding.severity == WARNING and finding.rule_id in ONBOARDING_WARNING_RULES:
+            label = "ONBOARDING_NOTE"
+        print(
+            f"{label} {finding.rule_id} [{finding.path}]: {finding.message}\n"
             f"  remediation: {finding.remediation}"
         )
 

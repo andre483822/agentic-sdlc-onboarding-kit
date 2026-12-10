@@ -152,6 +152,8 @@ class InitProjectTests(ToolingTestCase):
       ("jira", "gitlab"),
       ("github", "github"),
       ("github", "gitlab"),
+      ("tickets", "github"),
+      ("tickets", "gitlab"),
     ]
     with tempfile.TemporaryDirectory() as tmp:
       for index, (tracker, host) in enumerate(variants):
@@ -162,6 +164,20 @@ class InitProjectTests(ToolingTestCase):
         data = json.loads(result.stdout)
         self.assertEqual(data["tracker"], tracker)
         self.assertEqual(data["code_host"], host)
+
+  def test_init_tickets_tracker_creates_local_tickets_folder(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      target = Path(tmp) / "generated-project"
+      args = self.init_args(target, tracker="tickets", code_host="github")
+      result = self.run_cmd(args)
+      self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+      self.assertTrue((target / "tickets").is_dir())
+      readme = (target / "tickets/README.md").read_text(encoding="utf-8")
+      self.assertIn("Local ticket tracker", readme)
+
+      data = json.loads(result.stdout)
+      self.assertEqual(data["local_ticket_path"], "tickets/")
 
   def test_init_writes_and_renders_project(self):
     with tempfile.TemporaryDirectory() as tmp:

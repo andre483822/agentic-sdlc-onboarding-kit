@@ -23,6 +23,20 @@ For adopting teams integrating the starter kit into an application repository, u
 5. Human review, merge, and Done gates stay in place.
 6. Task metrics remain required project artefacts.
 
+## Tracker selection note (maintainers)
+Use this rule when advising adopters configuring `scripts/init_project.py --tracker`:
+
+1. Use `jira` when an organisation already governs delivery through Jira workflows, permissions, and audit trails.
+2. Use `github` when GitHub Issues is the approved single source of work-item truth and governance.
+3. Use `tickets` only when neither Jira nor GitHub Issues is available or approved; governance evidence is then captured in repository-managed ticket files.
+
+For `tickets` mode, keep one file per task under `tickets/` using this naming convention:
+1. `<TICKET-ID>.md` for canonical local IDs (example: `tickets/PROJ-123.md`).
+2. `<TEAM>-<NUMBER>.md` when teams use prefixed identifiers (example: `tickets/PLAT-42.md`).
+3. If no external ID exists, use `LOCAL-<NUMBER>-<short-slug>.md` (example: `tickets/LOCAL-17-add-smoke-tests.md`).
+
+The filename ticket ID/slug should match related design/plan/metrics artefact naming where possible.
+
 ## Repository structure
 1. [docs/](docs/): guidance, handover context, and Word guides.
 2. [template/](template/): adopting-project files shipped in the starter ZIP.
@@ -95,6 +109,66 @@ Problem statement: "I need one local sequence that catches policy, test, and pac
 python scripts/validate.py && python -m unittest discover -s tests -v && python scripts/build.py
 ```
 Expected end-result: all commands pass with no policy/test/build regressions.
+
+## Release and distribution workflow
+Use case: You need to publish a new downloadable starter-kit version in GitHub Releases.
+Problem statement: "I need a deterministic process from version bump to tagged release so adopters can download the ZIP artifact."
+
+### Preconditions
+1. All intended changes are merged to [main](main).
+2. Local repository is clean and up to date.
+3. You have permission to push tags and create releases in GitHub.
+
+### Step-by-step release process
+1. Choose next semantic version and update release metadata.
+```bash
+# Example: 1.1.0
+echo "1.1.0" > VERSION
+```
+Also update [CHANGELOG.md](CHANGELOG.md) for the same version.
+
+Expected end-result: [VERSION](VERSION) and [CHANGELOG.md](CHANGELOG.md) describe the same release.
+
+2. Run release validation locally.
+```bash
+python scripts/validate.py
+python scripts/validate_instructions.py --project-dir template
+python -m unittest discover -s tests -v
+python scripts/build.py
+```
+
+Expected end-result: all checks pass and [dist/](dist/) contains `agentic-sdlc-starter-vX.Y.Z.zip` plus `.sha256`.
+
+3. Commit versioning changes on main.
+```bash
+git add VERSION CHANGELOG.md
+git commit -m "Release v1.1.0"
+git push origin main
+```
+
+Expected end-result: main contains the release metadata commit.
+
+4. Create and push a matching Git tag.
+```bash
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+Expected end-result: GitHub Actions release workflow is triggered by tag push.
+
+5. Confirm GitHub release publication.
+Release automation lives in [.github/workflows/release.yml](.github/workflows/release.yml), which:
+1. verifies `v$(cat VERSION)` equals tag name,
+2. runs validate, instruction checks, tests, and build,
+3. publishes `dist/*.zip` and `dist/*.sha256` to the GitHub Release.
+
+Expected end-result: a GitHub Release named `vX.Y.Z` exists with downloadable starter ZIP and checksum.
+
+### Download path for adopters
+Adopting teams should retrieve assets from GitHub Releases:
+1. Open repository Releases.
+2. Select release `vX.Y.Z`.
+3. Download `agentic-sdlc-starter-vX.Y.Z.zip` and `agentic-sdlc-starter-vX.Y.Z.zip.sha256`.
 
 ## Adopter operations
 For initializer, merge, overwrite, readiness, and project-level consistency workflows, use [template/ADOPTION_KIT_GUIDE.md](template/ADOPTION_KIT_GUIDE.md).

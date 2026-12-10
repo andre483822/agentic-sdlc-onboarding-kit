@@ -15,7 +15,7 @@ Complete `docs/project-context.md` and `docs/implementation-planning-policy.md` 
 10. Propose reusable learning as reviewed updates to instructions, skills or hooks. Do not persist raw session transcripts as canonical team knowledge.
 
 ## Source of truth
-- Ticket/acceptance criteria: authoritative Jira OR GitHub Issues (select one in `docs/project-context.md`).
+- Ticket/acceptance criteria: authoritative Jira OR GitHub Issues OR local ticket files in the repository (select one in `docs/project-context.md`).
 - Status mapping: `docs/agent-governance/workflow-map.yaml`; actual platform transitions and permissions override illustrative labels.
 - Planning mode: `docs/implementation-planning-policy.md`.
 - Role prompts: `.agents/roles/` are examples, not automatically registered agents.
